@@ -1,0 +1,118 @@
+# SLOVO
+
+Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 10 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
+
+Vznikla jako webový suvenýr k přednášce Miloše Čermáka *„Železárny v Třinci a AI"* (Hutnický den 2026, 15. května 2026, Třinec).
+
+## Účel
+
+Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na základě pravděpodobnosti**. Aplikace dává návštěvníkovi okno do toho, jak model „vidí" češtinu — co považuje za běžné, co za vzácné, co vůbec nečeká.
+
+## Architektura
+
+- **Jeden HTML soubor** (`index.html`) — frontend, backend, styly, vše v jednom
+- **Žádný server, žádná databáze** — vše běží v prohlížeči uživatele
+- **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI
+- **Hostování:** funguje jako statický soubor (otevření přímo z disku, nebo deploy na GitHub Pages / Netlify / Vercel)
+
+## Použitý model
+
+**`gpt-5.5-2026-04-23`** (OpenAI Chat Completions API).
+
+Specifické vlastnosti modelu vs. starší generace:
+- Místo `max_tokens` používá **`max_completion_tokens`**
+- Nepodporuje custom `temperature` (jen default 1.0) — parametr jsme z volání vyhodili
+- Je to reasoning model — část tokenového limitu spotřebuje na vnitřní přemýšlení, proto je `max_completion_tokens` nastavený velkoryse na **4000** (jinak u krátkých funkčních slov jako *„jen"* model nestihne nic vrátit)
+
+## Algoritmus — cesta od slabého řešení k funkčnímu
+
+Při vývoji jsme procházeli třemi pokusy, než jsme dospěli k použitelnému řešení.
+
+### Pokus 1: Logprobs + prefix completion (NEFUNGOVALO)
+
+První verze používala `gpt-4o-mini` s parametry `logprobs: true` a `top_logprobs: 20`. Model dostal text **před** vybraným slovem a my jsme dostali pravděpodobnostní distribuci pro **další jeden token**.
+
+**Proč to nefungovalo:**
+1. GPT tokenizer rozkládá česká slova na víc subword tokenů (např. *„řečník"* = *„řeč"* + *„ník"*). Vrácené alternativy byly proto **začátky slov** (*bě*, *hr*, *sm*, *zp*), ne celá slova.
+2. Model viděl jen prefix, ne kontext **za** mezerou — pro větu *„Všichni byli spokojení, jen ___ odvedle se pozvracel"* tedy nevěděl, že potřebuje substantivum mužského rodu, a vracel zájmena (*on, ona, někteří*).
+
+### Pokus 2: Sampling celých slov + prefix (LEPŠÍ, ALE STÁLE ŠPATNĚ)
+
+Druhá verze zavedla **empirické vzorkování**: jeden API call s `n: 50`, `temperature: 1.3`, který vrátil 50 různých dokončení. Z každého jsme extrahovali první celé slovo a spočítali frekvence.
+
+**Co tím vyřešili:**
+- Vrácené hodnoty jsou **celá česká slova** (ne tokeny)
+- Procenta jsou empirická („AI tento návrh volila 12× z 50")
+
+**Co stále nefungovalo:**
+- Model pořád viděl jen prefix → pro slovo uprostřed věty navrhoval gramaticky/sémanticky špatné varianty (např. pro *„jeden z ___ mejdanu byl blázen"* vracel jako 88% návrh *„mejdanu"* — slovo, které je hned za mezerou)
+
+### Pokus 3: Cloze + few-shot + jeden call (FUNGUJE)
+
+Aktuální verze používá tři klíčové změny:
+
+**a) Cloze místo prefix completion**
+Místo aby AI dostala jen text před mezerou, dostane **celou větu s označenou mezerou** (vybrané slovo je nahrazeno značkou `***`). Tím model vidí kontext **před i za** mezerou a může navrhnout slovo, které sedí gramaticky (správný pád, číslo, rod, čas) i významově.
+
+**b) Few-shot prompting**
+Systémový prompt obsahuje **tři detailní příklady** vzorových vstupů a výstupů (v různých gramatických polohách: nominativ, genitiv plurál, příčestí trpné). Model tedy přesně ví, jaký formát výstupu chceme.
+
+**c) Jedna chytrá volání místo 50 vzorků**
+Místo opakovaného vzorkování AI **najednou vygeneruje žebříček 20 slov** seřazený od nejočekávanějšího po nejméně očekávané. Jeden API call, rychlejší a koherentnější.
+
+**d) Upgrade modelu**
+Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky) a pak na `gpt-5.5-2026-04-23` (nejnovější dostupný model k 15. května 2026).
+
+### Aktuální system prompt
+
+```
+Dostaneš českou větu, ve které je jedno slovo nahrazeno značkou ___.
+Tvým úkolem je vypsat 20 různých českých slov, která by mohla mezeru
+vyplnit tak, aby věta byla gramaticky správná i významově smysluplná.
+
+PRAVIDLA:
+- Slovo musí být ve SPRÁVNÉM TVARU (pád, číslo, rod, čas) pro daný kontext.
+- Slovo musí dávat smysl s ohledem na CELOU větu – tedy i na to, co
+  následuje ZA mezerou.
+- Seřaď od nejočekávanějšího po méně očekávané, ale stále smysluplné.
+- Chci 20 RŮZNÝCH slov, žádné opakování.
+- Mix: většina obvyklých, několik kreativních, ale vždy gramaticky
+  a sémanticky platných.
+
+FORMÁT: jedno slovo na řádek, bez číslování, bez interpunkce,
+bez vysvětlení.
+
+[+ tři podrobné příklady vstupu a výstupu]
+```
+
+## UI a vizualizace
+
+- Vizuální styl matchuje slidy prezentace (Swiss minimalist + JetBrains Mono)
+- Béžové pozadí (`#f4f1ec`), černý text, červený akcent (`#c8392c`)
+- **Sloupce v žebříčku jsou rank-based, ne procentuální** — protože jednorázový výstup z modelu nemá reálné pravděpodobnosti. Lineární decay od 100 % šířky na ~10 % šířky, aby vizualizace zůstala čitelná. Procenta jsme vyhodili záměrně — bývalo by zavádějící je ukazovat.
+- Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tě nečekala."*
+
+## Známá omezení
+
+1. **Velmi krátké funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
+2. **Slang a regionalismy** model může označit za negramatické.
+3. **Velmi dlouhé nebo gramaticky složité věty** nad 10 slov nejsou podporovány (UI omezení) — pro účely demonstrace je deset slov akorát.
+4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí.
+
+## Diagnostika
+
+V kódu jsou v `fetchPredictions()` ponechány `console.log` výpisy (`[SLOVO]` prefix), které ukazují:
+- `finish_reason` z API
+- `usage` (kolik tokenů model spotřeboval celkem vs. reasoning vs. completion)
+- Surový text odpovědi
+
+Pokud appka selhává, otevři DevTools (Cmd+Option+I, záložka Console) a uvidíš, co model vrátil.
+
+## Soubory
+
+- `index.html` — celá aplikace
+- `CLAUDE.md` — tento dokument
+
+## Autorství
+
+Aplikace vznikla v rámci přípravy na přednášku Miloš Čermák, Hutnický den 2026, Třinec. Postavena s asistencí Claude (Anthropic). Kód, vizuál i model lze libovolně upravovat.
