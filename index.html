@@ -202,20 +202,6 @@ button.secondary:hover {
 
 .result-bar.user { background: #c8392c; }
 
-.result-prob {
-  position: absolute;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-  font-family: 'JetBrains Mono', monospace;
-  pointer-events: none;
-}
-
-.result-prob.dark { color: #111; }
-
 .loading {
   text-align: center;
   padding: 64px 0;
@@ -345,8 +331,8 @@ footer {
 
   <!-- STAGE 1: Sentence input -->
   <div id="stage-input">
-    <label>Napiš větu (max 10 slov)</label>
-    <input type="text" id="sentence-input" maxlength="200" placeholder="V Třinci dneska večer vystoupil řečník" autocomplete="off">
+    <label>Napiš větu (max 20 slov)</label>
+    <input type="text" id="sentence-input" maxlength="400" placeholder="V Třinci dneska večer vystoupil řečník" autocomplete="off">
     <p class="note">Můžeš napsat cokoli – obyčejnou větu, citát, vzkaz. Pak vyber jedno slovo a uvidíš, co by na jeho místě AI předpověděla.</p>
     <button onclick="submitSentence()">Pokračovat</button>
     <div id="error-input" class="error" style="display:none"></div>
@@ -356,7 +342,7 @@ footer {
   <div id="stage-words" style="display:none">
     <label>Klepni na slovo, které chceš otevřít</label>
     <div class="words-container" id="words"></div>
-    <p class="note">AI uvidí všechno, co je v textu PŘED tímto slovem, a předpoví, co by na tom místě sama napsala.</p>
+    <p class="note">AI uvidí celou větu s mezerou na místě tohoto slova – tedy i to, co následuje ZA ním – a předpoví, co by tam sama napsala.</p>
     <button class="secondary" onclick="backToInput()">← Zpět na větu</button>
   </div>
 
@@ -436,8 +422,8 @@ function submitSentence() {
     showError('error-input', 'Věta musí mít aspoň dvě slova.');
     return;
   }
-  if (words.length > 10) {
-    showError('error-input', 'Maximálně deset slov, prosím.');
+  if (words.length > 20) {
+    showError('error-input', 'Maximálně dvacet slov, prosím.');
     return;
   }
 
@@ -448,6 +434,18 @@ function submitSentence() {
 
 function tokenizeSentence(text) {
   return text.trim().split(/\s+/).filter(w => w.length > 0);
+}
+
+// Rozloží token na interpunkci před slovem, jádro slova a interpunkci za ním.
+// Díky tomu z „řečník." vybereme jen „řečník" a tečku necháme ve větě.
+function splitWord(word) {
+  const m = word.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u);
+  return m ? { pre: m[1], core: m[2], post: m[3] } : { pre: '', core: word, post: '' };
+}
+
+// Jádro slova malými písmeny – pro porovnání s návrhy AI
+function normalizeWord(word) {
+  return splitWord(word).core.toLowerCase();
 }
 
 function renderWordButtons() {
@@ -472,9 +470,10 @@ async function selectWord(index) {
 
   showStage('loading');
 
-  // Postav cloze větu: vybrané slovo nahradíme ***
+  // Postav cloze větu: jádro vybraného slova nahradíme ___, interpunkci kolem zachováme
   const clozeWords = [...currentWords];
-  clozeWords[index] = '***';
+  const parts = splitWord(currentWords[index]);
+  clozeWords[index] = parts.core ? parts.pre + '___' + parts.post : '___';
   const clozeSentence = clozeWords.join(' ');
   const userWord = currentWords[index];
 
@@ -510,7 +509,7 @@ async function fetchPredictions(clozeSentence) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Chybí API klíč.');
 
-  // Cloze + few-shot: jeden API call s gpt-4o, který vrátí žebříček 20 slov.
+  // Cloze + few-shot: jeden API call, který vrátí žebříček 20 slov.
   // Few-shot příklady v systému ukazují modelu přesně, co od něj chceme.
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
@@ -648,7 +647,7 @@ zbavené`
     // Diagnostika: ukaž, co model vrátil
     let diag = 'AI nevrátila žádná použitelná slova.';
     if (finishReason === 'length') {
-      diag += ' (model došly tokeny – zkus znovu, navyšuji limit)';
+      diag += ' (modelu došly tokeny – zkus to znovu, nebo zvol jiné slovo)';
     } else if (!text.trim()) {
       diag += ' (vrátil prázdný text, finish_reason: ' + finishReason + ')';
     } else {
@@ -658,10 +657,8 @@ zbavené`
   }
 
   return words.map((word, i) => ({
-    tokenRaw: word,
     tokenDisplay: word,
-    rank: i + 1,
-    totalReturned: words.length
+    rank: i + 1
   }));
 }
 
@@ -718,10 +715,8 @@ function renderResults(predictions, userWord) {
     // Rank-based šířka: lineární decay od 100 % na ~10 %
     const widthPct = Math.max(8, 100 - (i / Math.max(1, total - 1)) * 90);
 
-    // Check user match (case-insensitive)
-    const tokenLower = p.tokenDisplay.toLowerCase();
-    const userLower = userWord.toLowerCase();
-    if (userRank === -1 && tokenLower === userLower) {
+    // Porovnání bez ohledu na velikost písmen a interpunkci („řečník." = „řečník")
+    if (userRank === -1 && normalizeWord(p.tokenDisplay) === normalizeWord(userWord)) {
       userRank = i + 1;
       bar.classList.add('user');
     }
@@ -734,13 +729,14 @@ function renderResults(predictions, userWord) {
     setTimeout(() => { bar.style.width = widthPct + '%'; }, 30 + i * 20);
   });
 
-  // Callout
+  // Callout – v textu ukazujeme slovo bez interpunkce, protože ta se neporovnává
   const callout = document.getElementById('user-rank-callout');
+  const userCore = splitWord(userWord).core || userWord;
   callout.className = 'user-rank-callout';
   if (userRank > -1) {
-    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userWord) + '"</strong> se umístilo na <strong>' + userRank + '. místě</strong> v žebříčku AI.';
+    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userCore) + '"</strong> se umístilo na <strong>' + userRank + '. místě</strong> v žebříčku AI.';
   } else {
-    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userWord) + '"</strong> se do žebříčku <strong>vůbec nedostalo</strong>. AI tě nečekala.';
+    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userCore) + '"</strong> se do žebříčku <strong>vůbec nedostalo</strong>. AI tě nečekala.';
   }
 
   // Poznámka

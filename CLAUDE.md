@@ -1,6 +1,6 @@
 # SLOVO
 
-Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 10 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
+Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 20 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
 
 Vznikla jako webový suvenýr k přednášce Miloše Čermáka *„Železárny v Třinci a AI"* (Hutnický den 2026, 15. května 2026, Třinec).
 
@@ -52,7 +52,9 @@ Druhá verze zavedla **empirické vzorkování**: jeden API call s `n: 50`, `tem
 Aktuální verze používá tři klíčové změny:
 
 **a) Cloze místo prefix completion**
-Místo aby AI dostala jen text před mezerou, dostane **celou větu s označenou mezerou** (vybrané slovo je nahrazeno značkou `***`). Tím model vidí kontext **před i za** mezerou a může navrhnout slovo, které sedí gramaticky (správný pád, číslo, rod, čas) i významově.
+Místo aby AI dostala jen text před mezerou, dostane **celou větu s označenou mezerou** (vybrané slovo je nahrazeno značkou `___`, stejnou, jakou používají few-shot příklady v system promptu). Tím model vidí kontext **před i za** mezerou a může navrhnout slovo, které sedí gramaticky (správný pád, číslo, rod, čas) i významově.
+
+Interpunkce kolem vybraného slova **zůstává ve větě** — z „řečník." se stane „___.", ne „___". Model tak vidí, že věta v tom místě končí. Stejná normalizace (odseknutí interpunkce, malá písmena) se používá i při porovnávání uživatelova slova s žebříčkem, aby tečka za slovem neshodila shodu.
 
 **b) Few-shot prompting**
 Systémový prompt obsahuje **tři detailní příklady** vzorových vstupů a výstupů (v různých gramatických polohách: nominativ, genitiv plurál, příčestí trpné). Model tedy přesně ví, jaký formát výstupu chceme.
@@ -96,7 +98,7 @@ bez vysvětlení.
 
 1. **Velmi krátké funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
 2. **Slang a regionalismy** model může označit za negramatické.
-3. **Velmi dlouhé nebo gramaticky složité věty** nad 10 slov nejsou podporovány (UI omezení) — pro účely demonstrace je deset slov akorát.
+3. **Velmi dlouhé věty** nad 20 slov nejsou podporovány (UI omezení) — delší věta se do žebříčku tlačítek přestává vejít.
 4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí.
 
 ## Diagnostika
