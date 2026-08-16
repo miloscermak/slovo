@@ -2,18 +2,18 @@
 
 Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 20 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
 
-Vznikla jako webový suvenýr k přednášce Miloše Čermáka *„Železárny v Třinci a AI"* (Hutnický den 2026, 15. května 2026, Třinec).
+Používá se jako interaktivní demo na AI workshopech a přednáškách Miloše Čermáka.
 
 ## Účel
 
-Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na základě pravděpodobnosti**. Aplikace dává návštěvníkovi okno do toho, jak model „vidí" češtinu — co považuje za běžné, co za vzácné, co vůbec nečeká.
+Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na základě pravděpodobnosti**. Aplikace dává účastníkovi okno do toho, jak model „vidí" češtinu — co považuje za běžné, co za vzácné, co vůbec nečeká.
 
 ## Architektura
 
 - **Jeden HTML soubor** (`index.html`) — frontend, backend, styly, vše v jednom
 - **Žádný server, žádná databáze** — vše běží v prohlížeči uživatele
 - **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI
-- **Hostování:** funguje jako statický soubor (otevření přímo z disku, nebo deploy na GitHub Pages / Netlify / Vercel)
+- **Hostování:** statický soubor, deploy přes Netlify (viz níže). Funguje i po otevření přímo z disku.
 
 ## Použitý model
 
@@ -49,21 +49,26 @@ Druhá verze zavedla **empirické vzorkování**: jeden API call s `n: 50`, `tem
 
 ### Pokus 3: Cloze + few-shot + jeden call (FUNGUJE)
 
-Aktuální verze používá tři klíčové změny:
+Aktuální verze používá čtyři klíčové změny:
 
 **a) Cloze místo prefix completion**
 Místo aby AI dostala jen text před mezerou, dostane **celou větu s označenou mezerou** (vybrané slovo je nahrazeno značkou `___`, stejnou, jakou používají few-shot příklady v system promptu). Tím model vidí kontext **před i za** mezerou a může navrhnout slovo, které sedí gramaticky (správný pád, číslo, rod, čas) i významově.
 
-Interpunkce kolem vybraného slova **zůstává ve větě** — z „řečník." se stane „___.", ne „___". Model tak vidí, že věta v tom místě končí. Stejná normalizace (odseknutí interpunkce, malá písmena) se používá i při porovnávání uživatelova slova s žebříčkem, aby tečka za slovem neshodila shodu.
-
 **b) Few-shot prompting**
 Systémový prompt obsahuje **tři detailní příklady** vzorových vstupů a výstupů (v různých gramatických polohách: nominativ, genitiv plurál, příčestí trpné). Model tedy přesně ví, jaký formát výstupu chceme.
 
-**c) Jedna chytrá volání místo 50 vzorků**
+**c) Jedno chytré volání místo 50 vzorků**
 Místo opakovaného vzorkování AI **najednou vygeneruje žebříček 20 slov** seřazený od nejočekávanějšího po nejméně očekávané. Jeden API call, rychlejší a koherentnější.
 
 **d) Upgrade modelu**
-Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky) a pak na `gpt-5.5-2026-04-23` (nejnovější dostupný model k 15. května 2026).
+Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky) a pak na `gpt-5.5-2026-04-23`.
+
+### Zacházení s interpunkcí
+
+Věta se dělí na slova jen podle mezer, takže token může nést interpunkci („řečník."). Funkce `splitWord()` rozloží token na tři části: interpunkci před slovem, jádro a interpunkci za ním. Z toho plyne:
+
+- **Do cloze věty jde `___` jen místo jádra**, interpunkce zůstává: `Na workshopu dneska večer vystoupil ___.` Model tak vidí, že věta v tom místě končí.
+- **Porovnání uživatelova slova s žebříčkem** běží přes `normalizeWord()` (jádro slova malými písmeny), takže tečka nebo uvozovka za slovem neshodí shodu.
 
 ### Aktuální system prompt
 
@@ -89,17 +94,17 @@ bez vysvětlení.
 
 ## UI a vizualizace
 
-- Vizuální styl matchuje slidy prezentace (Swiss minimalist + JetBrains Mono)
+- Swiss minimalist styl + JetBrains Mono v žebříčku
 - Béžové pozadí (`#f4f1ec`), černý text, červený akcent (`#c8392c`)
 - **Sloupce v žebříčku jsou rank-based, ne procentuální** — protože jednorázový výstup z modelu nemá reálné pravděpodobnosti. Lineární decay od 100 % šířky na ~10 % šířky, aby vizualizace zůstala čitelná. Procenta jsme vyhodili záměrně — bývalo by zavádějící je ukazovat.
 - Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tě nečekala."*
 
 ## Známá omezení
 
-1. **Velmi krátké funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
+1. **Velmi krátká funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
 2. **Slang a regionalismy** model může označit za negramatické.
-3. **Velmi dlouhé věty** nad 20 slov nejsou podporovány (UI omezení) — delší věta se do žebříčku tlačítek přestává vejít.
-4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí.
+3. **Věty nad 20 slov** nejsou podporované (UI omezení) — delší věta se do řady tlačítek přestává vejít.
+4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí. Každý účastník workshopu si zadá vlastní klíč.
 
 ## Diagnostika
 
@@ -110,6 +115,12 @@ V kódu jsou v `fetchPredictions()` ponechány `console.log` výpisy (`[SLOVO]` 
 
 Pokud appka selhává, otevři DevTools (Cmd+Option+I, záložka Console) a uvidíš, co model vrátil.
 
+## Deploy
+
+Repozitář: [github.com/miloscermak/slovo](https://github.com/miloscermak/slovo)
+
+Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí nasazení. Žádný build step, publish directory je kořen repozitáře.
+
 ## Soubory
 
 - `index.html` — celá aplikace
@@ -117,4 +128,4 @@ Pokud appka selhává, otevři DevTools (Cmd+Option+I, záložka Console) a uvid
 
 ## Autorství
 
-Aplikace vznikla v rámci přípravy na přednášku Miloš Čermák, Hutnický den 2026, Třinec. Postavena s asistencí Claude (Anthropic). Kód, vizuál i model lze libovolně upravovat.
+Miloš Čermák, postaveno s asistencí Claude (Anthropic). Kód, vizuál i model lze libovolně upravovat.
