@@ -140,6 +140,7 @@ Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí na
 ## Soubory
 
 - `index.html` — celá aplikace
+- `dalsislovo/` — sesterská appka DALŠÍ SLOVO: AI tipuje další slovo po napsaném textu, ne doplnění mezery (vlastní `CLAUDE.md` uvnitř, na webu na adrese `/dalsislovo/`)
 - `netlify.toml` — bezpečnostní hlavičky a vypnutá cache (účastníci vždy dostanou nejnovější verzi)
 - `CLAUDE.md` — tento dokument
 
