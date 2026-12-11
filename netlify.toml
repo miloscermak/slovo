@@ -1,15 +1,13 @@
 [build]
   publish = "."
 
+# Web má jediný soubor (index.html), takže hlavičky platí pro všechno.
+# Cache-Control je tu a ne v pravidle „/*.html“: to by nezasáhlo adresu „/“,
+# na kterou chodí účastníci workshopu. Bez cache dostanou vždy nejnovější verzi.
 [[headers]]
   for = "/*"
   [headers.values]
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-
-# Žádná cache pro HTML — účastníci workshopu vždy dostanou nejnovější verzi.
-[[headers]]
-  for = "/*.html"
-  [headers.values]
     Cache-Control = "no-store, must-revalidate"
