@@ -350,9 +350,9 @@ footer {
 
 <!-- ============ API KEY SETUP ============ -->
 <section id="api-setup">
-  <label for="api-key-input">OpenAI API klíč</label>
-  <input type="password" id="api-key-input" placeholder="sk-..." autocomplete="off">
-  <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Nikam jinam se neposílá – jen do OpenAI, když se zeptáš na slovo.</p>
+  <label for="api-key-input">API klíč (OpenAI nebo OpenRouter)</label>
+  <input type="password" id="api-key-input" placeholder="sk-… nebo sk-or-…" autocomplete="off">
+  <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Posílá se jen do OpenAI (nebo do OpenRouteru, když zadáš jeho klíč „sk-or-…“), a to jen když se zeptáš na slovo.</p>
   <button onclick="saveApiKey()">Uložit a začít</button>
   <div id="error" class="error" style="display:none"></div>
 </section>
@@ -516,6 +516,31 @@ function getApiKey() {
   return localStorage.getItem(STORAGE_KEY);
 }
 
+// Appka bere klíč od OpenAI i od OpenRouteru (ten začíná „sk-or-“).
+// OpenRouter nabízí stejný model za stejnou cenu, jen na jiné adrese
+// a pod jménem „openai/…“.
+function getProvider(apiKey) {
+  if (apiKey.startsWith('sk-or-')) {
+    return { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'openai/' + MODEL };
+  }
+  return { name: 'OpenAI', url: 'https://api.openai.com/v1', model: MODEL };
+}
+
+// OpenAI u chybové odpovědi na dotaz neposílá hlavičku CORS. Prohlížeč pak
+// chybu (třeba špatný klíč) schová a fetch spadne, jako by nešel internet.
+// Seznam modelů tu hlavičku posílá, a tak se zeptáme tam, co se vlastně děje.
+// OpenRouter posílá chyby čitelně, u něj jde opravdu o výpadek spojení.
+async function explainFetchFailure(provider, apiKey) {
+  if (provider.name === 'OpenAI') {
+    try {
+      const r = await fetch(provider.url + '/models', { headers: { 'Authorization': 'Bearer ' + apiKey } });
+      if (r.status === 401) return 'Server OpenAI nepřijal tvůj API klíč. Zkontroluj ho (vpravo nahoře „změnit klíč“).';
+      if (r.ok) return 'Server OpenAI dotaz odmítl, i když klíč funguje. Možná tvůj účet nemá přístup k modelu ' + provider.model + '.';
+    } catch (e) {}
+  }
+  return 'Nepodařilo se spojit se serverem ' + provider.name + '. Jsi online?';
+}
+
 function saveApiKey() {
   const key = document.getElementById('api-key-input').value.trim();
   hideError('error');
@@ -671,6 +696,7 @@ function showStage(name) {
 async function fetchPredictions(clozeSentence) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Chybí API klíč.');
+  const provider = getProvider(apiKey);
 
   // Bez časového limitu by appka při výpadku API visela na načítání donekonečna
   const controller = new AbortController();
@@ -678,14 +704,14 @@ async function fetchPredictions(clozeSentence) {
 
   let response;
   try {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
+    response = await fetch(provider.url + '/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + apiKey
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: provider.model,
         reasoning_effort: REASONING_EFFORT,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
@@ -702,7 +728,7 @@ async function fetchPredictions(clozeSentence) {
     if (err.name === 'AbortError') {
       throw new Error('AI neodpověděla do ' + (REQUEST_TIMEOUT_MS / 1000) + ' sekund. Zkus to znovu.');
     }
-    throw new Error('Nepodařilo se spojit s OpenAI. Jsi online?');
+    throw new Error(await explainFetchFailure(provider, apiKey));
   } finally {
     clearTimeout(timer);
   }
@@ -722,7 +748,7 @@ async function fetchPredictions(clozeSentence) {
   const finishReason = data.choices?.[0]?.finish_reason || '';
 
   // Debug do konzole – uvidíme přesně, co model vrátil
-  console.log('[SLOVO] model:', data.model);
+  console.log('[SLOVO] model:', data.model, '· přes', provider.name);
   console.log('[SLOVO] finish_reason:', finishReason);
   console.log('[SLOVO] usage:', data.usage);
   console.log('[SLOVO] raw content:', JSON.stringify(text));

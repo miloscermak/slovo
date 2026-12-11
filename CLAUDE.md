@@ -12,7 +12,7 @@ Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na zá
 
 - **Jeden HTML soubor** (`index.html`) — vzhled, styly i logika, vše v jednom
 - **Žádný server, žádná databáze** — vše běží v prohlížeči uživatele
-- **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI
+- **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI (nebo OpenRouteru, viz níže)
 - **Hostování:** statický soubor, deploy přes Netlify (viz níže). Funguje i po otevření přímo z disku.
 
 ## Použitý model
@@ -26,6 +26,8 @@ Nastavení volání:
 - **`max_completion_tokens: 1000`** — 20 slov je kolem 100–150 tokenů, zbytek je rezerva.
 - `temperature` neposíláme.
 - Časový limit 30 s (`REQUEST_TIMEOUT_MS`), aby appka při výpadku API nevisela na načítání.
+
+**OpenRouter:** appka bere i klíč od OpenRouteru (začíná `sk-or-`, rozhoduje `getProvider()`). Dotaz pak jde na `openrouter.ai/api/v1` s modelem `openai/gpt-6-luna` za stejnou cenu. V prosinci 2026 ověřeno naživo: OpenRouter přijímá `reasoning_effort: 'none'` i `max_completion_tokens` a jeden tip SLOVA stojí kolem 0,0001 $.
 
 Starší levné modely (`gpt-4.1-mini`, `gpt-4o-mini`, `gpt-5.4-nano`) OpenAI vede jako deprecated, `gpt-4.1-nano` už je vypnutý.
 
@@ -130,6 +132,8 @@ V kódu jsou v `fetchPredictions()` ponechány `console.log` výpisy (`[SLOVO]` 
 - Surový text odpovědi
 
 Pokud appka selhává, otevři DevTools (Cmd+Option+I, záložka Console) a uvidíš, co model vrátil.
+
+**Pozor na chyby OpenAI:** u chybové odpovědi na `/chat/completions` (špatný klíč, nedostupný model, špatný parametr) OpenAI neposílá hlavičku CORS. Prohlížeč chybu schová a `fetch` spadne, jako by nešel internet. Proto `explainFetchFailure()` v tu chvíli zkusí `/models`, kde hlavička je, a podle odpovědi napíše, jestli je špatně klíč, model, nebo spojení. Na tohle se přišlo, když appka s klíčem od OpenRouteru hlásila „Jsi online?“.
 
 ## Deploy
 

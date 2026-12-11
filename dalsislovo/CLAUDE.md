@@ -14,10 +14,11 @@ SLOVO ukazuje doplňování mezery uprostřed věty: model vidí text **před i 
 
 Stejný model a nastavení jako SLOVO (`gpt-6-luna`, `reasoning_effort: 'none'`, viz `../CLAUDE.md`), jen `max_completion_tokens: 600` a `RESULT_COUNT = 11`.
 
-Prompt je **prefix + few-shot**: model dostane `Vstup: "začátek textu"` + `Výstup:` a tři vzorové příklady. Ty záměrně ukazují, že:
+Prompt je **prefix + few-shot**: model dostane `Vstup: "začátek textu"` + `Výstup:` a čtyři vzorové příklady. Ty záměrně ukazují, že:
 1. další slovo může být i příslovce nebo zájmeno (*„vystoupil“ → řečník, známý, také, …*),
 2. tipem může být samotná interpunkce (*„byt voněl“ → vanilkou, skořicí, `.`, …*),
-3. krátký kontext dává obecná funkční slova (*„Myslím si, že“ → to, je, by, se, …*).
+3. krátký kontext dává obecná funkční slova (*„Myslím si, že“ → to, je, by, se, …*),
+4. po tečce začíná nová věta velkým písmenem (*„Venku celý den pršelo.“ → Večer, Děti, Proto, …*). Bez tohohle příkladu a pravidla model s vypnutým přemýšlením tipoval po tečce malé „a“ a další tečku.
 
 Žebříček je **odhad modelu, ne změřená pravděpodobnost** (stejně jako ve SLOVU). Skutečná čísla by šla vzít z `logprobs`, jenže ty dávají tokeny, ne slova – česká slova se dělí na víc tokenů (viz Pokus 1 v `../CLAUDE.md`).
 
@@ -39,7 +40,7 @@ Prompt je **prefix + few-shot**: model dostane `Vstup: "začátek textu"` + `Vý
 
 1. Srovnání s předchozím tipem se ukáže jen tehdy, když má text stejný počet slov (jinak by se srovnávaly tipy pro jiné místo v textu).
 2. Když uživatel uprostřed psaní slova udělá pauzu, AI tipne pokračování po nedopsaném slově.
-3. Velikost písmen nechává appka na modelu (po tečce by měl začít velkým).
+3. Velikost písmen nechává appka na modelu. Výjimka: když text končí `.`, `?` nebo `!`, kód tipům zvětší první písmeno a interpunkci zahodí (pojistka v `fetchPredictions()`, kdyby model pravidlo z promptu přehlédl).
 
 ## Diagnostika
 
@@ -47,4 +48,4 @@ Stejně jako ve SLOVU vypisuje `fetchPredictions()` do konzole prohlížeče mod
 
 ## Deploy
 
-Leží ve stejném repozitáři jako SLOVO, takže ji Netlify nasadí na adresu `/dalsislovo/`. Obě appky běží na stejné doméně a sdílejí API klíč v `localStorage` (`openai_api_key`): účastník ho zadá jen jednou.
+Leží ve stejném repozitáři jako SLOVO, takže ji Netlify nasadí na adresu `/dalsislovo/`. Obě appky běží na stejné doméně a sdílejí API klíč v `localStorage` (`openai_api_key`): účastník ho zadá jen jednou. Funguje klíč od OpenAI i od OpenRouteru, stejně jako ve SLOVU.

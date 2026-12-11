@@ -367,9 +367,9 @@ footer {
 
 <!-- ============ API KEY SETUP ============ -->
 <section id="api-setup">
-  <label for="api-key-input">OpenAI API klíč</label>
-  <input type="password" id="api-key-input" placeholder="sk-..." autocomplete="off">
-  <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Nikam jinam se neposílá – jen do OpenAI, když se zeptáš na slovo.</p>
+  <label for="api-key-input">API klíč (OpenAI nebo OpenRouter)</label>
+  <input type="password" id="api-key-input" placeholder="sk-… nebo sk-or-…" autocomplete="off">
+  <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Posílá se jen do OpenAI (nebo do OpenRouteru, když zadáš jeho klíč „sk-or-…“), a to jen když se zeptáš na slovo.</p>
   <button onclick="saveApiKey()">Uložit a začít</button>
   <div id="error-key" class="error" style="display:none"></div>
 </section>
@@ -442,6 +442,7 @@ PRAVIDLA:
 - Dalším slovem nemusí být podstatné jméno – může to být přídavné jméno, předložka, spojka nebo zájmeno, pokud je pravděpodobné.
 - Pokud je pravděpodobné, že teď přijde čárka nebo konec věty, uveď jako jednu z možností samotné znaménko (. , ? !).
 - Velké písmeno jen tam, kde ho vyžaduje pravopis (začátek věty, vlastní jména).
+- Když text končí tečkou, otazníkem nebo vykřičníkem, věta skončila: vypiš slova, kterými může začít DALŠÍ věta, s velkým počátečním písmenem. Interpunkci v tu chvíli netipuj.
 - 11 RŮZNÝCH možností, žádné opakování.
 
 FORMÁT: jedna možnost na řádek, bez číslování, bez vysvětlení.
@@ -489,7 +490,22 @@ jsme
 nikdo
 ten
 mu
-každý`;
+každý
+
+PŘÍKLAD 4:
+Vstup: "Venku celý den pršelo."
+Výstup:
+Večer
+Děti
+Proto
+Když
+Teprve
+Všichni
+Ráno
+Nikdo
+Až
+Na
+Zůstali`;
 
 // =============================================
 // STATE
@@ -505,6 +521,31 @@ let isStale = false;         // text se od posledního tipu změnil
 // =============================================
 function getApiKey() {
   return localStorage.getItem(STORAGE_KEY);
+}
+
+// Appka bere klíč od OpenAI i od OpenRouteru (ten začíná „sk-or-“).
+// OpenRouter nabízí stejný model za stejnou cenu, jen na jiné adrese
+// a pod jménem „openai/…“.
+function getProvider(apiKey) {
+  if (apiKey.startsWith('sk-or-')) {
+    return { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1', model: 'openai/' + MODEL };
+  }
+  return { name: 'OpenAI', url: 'https://api.openai.com/v1', model: MODEL };
+}
+
+// OpenAI u chybové odpovědi na dotaz neposílá hlavičku CORS. Prohlížeč pak
+// chybu (třeba špatný klíč) schová a fetch spadne, jako by nešel internet.
+// Seznam modelů tu hlavičku posílá, a tak se zeptáme tam, co se vlastně děje.
+// OpenRouter posílá chyby čitelně, u něj jde opravdu o výpadek spojení.
+async function explainFetchFailure(provider, apiKey) {
+  if (provider.name === 'OpenAI') {
+    try {
+      const r = await fetch(provider.url + '/models', { headers: { 'Authorization': 'Bearer ' + apiKey } });
+      if (r.status === 401) return 'Server OpenAI nepřijal tvůj API klíč. Zkontroluj ho (vpravo nahoře „změnit klíč“).';
+      if (r.ok) return 'Server OpenAI dotaz odmítl, i když klíč funguje. Možná tvůj účet nemá přístup k modelu ' + provider.model + '.';
+    } catch (e) {}
+  }
+  return 'Nepodařilo se spojit se serverem ' + provider.name + '. Jsi online?';
 }
 
 function saveApiKey() {
@@ -706,6 +747,7 @@ function updateDimmed(busy = activeRequest !== null) {
 async function fetchPredictions(text, controller) {
   const apiKey = getApiKey();
   if (!apiKey) throw new Error('Chybí API klíč.');
+  const provider = getProvider(apiKey);
 
   // Bez časového limitu by appka při výpadku API visela donekonečna
   let timedOut = false;
@@ -713,14 +755,14 @@ async function fetchPredictions(text, controller) {
 
   let response;
   try {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
+    response = await fetch(provider.url + '/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ' + apiKey
       },
       body: JSON.stringify({
-        model: MODEL,
+        model: provider.model,
         reasoning_effort: REASONING_EFFORT,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
@@ -738,7 +780,7 @@ async function fetchPredictions(text, controller) {
         ? 'AI neodpověděla do ' + (REQUEST_TIMEOUT_MS / 1000) + ' sekund. Zkus to znovu.'
         : 'Dotaz byl zrušen.');
     }
-    throw new Error('Nepodařilo se spojit s OpenAI. Jsi online?');
+    throw new Error(await explainFetchFailure(provider, apiKey));
   } finally {
     clearTimeout(timer);
   }
@@ -758,16 +800,25 @@ async function fetchPredictions(text, controller) {
   const finishReason = data.choices?.[0]?.finish_reason || '';
 
   // Debug do konzole – uvidíme přesně, co model vrátil
-  console.log('[DALŠÍ SLOVO] model:', data.model);
+  console.log('[DALŠÍ SLOVO] model:', data.model, '· přes', provider.name);
   console.log('[DALŠÍ SLOVO] finish_reason:', finishReason);
   console.log('[DALŠÍ SLOVO] usage:', data.usage);
   console.log('[DALŠÍ SLOVO] raw content:', JSON.stringify(content));
+
+  // Po tečce, otazníku nebo vykřičníku začíná nová věta. Model s vypnutým
+  // přemýšlením to občas přehlédne a tipne malé písmeno nebo další tečku,
+  // proto to pohlídáme i tady.
+  const sentenceEnded = /[.?!]$/.test(text);
 
   // Parsuj řádek po řádku, deduplikuj bez ohledu na velikost písmen
   const seen = new Set();
   const candidates = [];
   for (const line of content.split('\n')) {
-    const candidate = extractCandidate(line);
+    let candidate = extractCandidate(line);
+    if (sentenceEnded && candidate) {
+      if (isPunctuation(candidate)) continue;
+      candidate = candidate[0].toUpperCase() + candidate.slice(1);
+    }
     if (!candidate || seen.has(candidate.toLowerCase())) continue;
     seen.add(candidate.toLowerCase());
     candidates.push(candidate);
