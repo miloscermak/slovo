@@ -1,6 +1,6 @@
 # SLOVO
 
-Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 20 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
+Webová aplikace, která ukazuje, **jak velký jazykový model vidí češtinu**. Uživatel napíše českou větu (max 40 slov), označí jedno slovo, a aplikace ukáže žebříček 20 alternativních slov, která by AI v daném kontextu na to místo napsala.
 
 Používá se jako interaktivní demo na AI workshopech a přednáškách Miloše Čermáka.
 
@@ -10,19 +10,24 @@ Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na zá
 
 ## Architektura
 
-- **Jeden HTML soubor** (`index.html`) — frontend, backend, styly, vše v jednom
+- **Jeden HTML soubor** (`index.html`) — vzhled, styly i logika, vše v jednom
 - **Žádný server, žádná databáze** — vše běží v prohlížeči uživatele
 - **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI
 - **Hostování:** statický soubor, deploy přes Netlify (viz níže). Funguje i po otevření přímo z disku.
 
 ## Použitý model
 
-**`gpt-5.5-2026-04-23`** (OpenAI Chat Completions API).
+**`gpt-6-luna`** (OpenAI Chat Completions API), nastavený v konstantě `MODEL` na začátku skriptu.
 
-Specifické vlastnosti modelu vs. starší generace:
-- Místo `max_tokens` používá **`max_completion_tokens`**
-- Nepodporuje custom `temperature` (jen default 1.0) — parametr jsme z volání vyhodili
-- Je to reasoning model — část tokenového limitu spotřebuje na vnitřní přemýšlení, proto je `max_completion_tokens` nastavený velkoryse na **4000** (jinak u krátkých funkčních slov jako *„jen"* model nestihne nic vrátit)
+Proč tenhle: v prosinci 2026 je to nejlevnější aktuální (ne deprecated) model OpenAI — 0,10 $ za milion vstupních a 0,50 $ za milion výstupních tokenů. Jeden dotaz (prompt s příklady ~1 000 tokenů + 20 slov) vyjde zhruba na **0,0002 $**, tedy asi 5 000 dotazů za dolar. Předchozí `gpt-5.5-2026-04-23` s až 4 000 tokeny přemýšlení byl řádově dražší i pomalejší.
+
+Nastavení volání:
+- **`reasoning_effort: 'none'`** (konstanta `REASONING_EFFORT`) — luna je reasoning model, ale na doplnění slova přemýšlení nepotřebuje. Kdyby byly návrhy gramaticky slabé, zkus `'low'`.
+- **`max_completion_tokens: 1000`** — 20 slov je kolem 100–150 tokenů, zbytek je rezerva.
+- `temperature` neposíláme.
+- Časový limit 30 s (`REQUEST_TIMEOUT_MS`), aby appka při výpadku API nevisela na načítání.
+
+Starší levné modely (`gpt-4.1-mini`, `gpt-4o-mini`, `gpt-5.4-nano`) OpenAI vede jako deprecated, `gpt-4.1-nano` už je vypnutý.
 
 ## Algoritmus — cesta od slabého řešení k funkčnímu
 
@@ -61,7 +66,10 @@ Systémový prompt obsahuje **tři detailní příklady** vzorových vstupů a v
 Místo opakovaného vzorkování AI **najednou vygeneruje žebříček 20 slov** seřazený od nejočekávanějšího po nejméně očekávané. Jeden API call, rychlejší a koherentnější.
 
 **d) Upgrade modelu**
-Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky) a pak na `gpt-5.5-2026-04-23`.
+Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky), pak na `gpt-5.5-2026-04-23` a v prosinci 2026 kvůli ceně na `gpt-6-luna` s vypnutým přemýšlením.
+
+**e) Vstup ve stejném formátu jako příklady**
+Uživatelská zpráva má tvar `Vstup: "…věta s ___…"` + `Výstup:`, přesně jako few-shot příklady. Levnější modely se takového vzoru drží spolehlivěji.
 
 ### Zacházení s interpunkcí
 
@@ -69,6 +77,8 @@ Věta se dělí na slova jen podle mezer, takže token může nést interpunkci 
 
 - **Do cloze věty jde `___` jen místo jádra**, interpunkce zůstává: `Na workshopu dneska večer vystoupil ___.` Model tak vidí, že věta v tom místě končí.
 - **Porovnání uživatelova slova s žebříčkem** běží přes `normalizeWord()` (jádro slova malými písmeny), takže tečka nebo uvozovka za slovem neshodí shodu.
+- **Token bez písmen a číslic** (typicky samostatná pomlčka „–“) není slovo: nepočítá se do limitu 40 slov a nejde vybrat (`isWord()`).
+- **Odpověď modelu** čte `extractWord()`: umaže případné číslování nebo odrážky („1. řečník“, „- host“), které levnější modely občas přidají, a nechá velikost písmen, jak ji model napsal (kvůli vlastním jménům). Duplicity se vyřazují bez ohledu na velikost písmen.
 
 ### Aktuální system prompt
 
@@ -92,23 +102,29 @@ bez vysvětlení.
 [+ tři podrobné příklady vstupu a výstupu]
 ```
 
+Příklady musí samy dodržovat pravidla, jinak model učí opak. V prosinci 2026 jsme z nich vyhodili chyby: *„vystoupil kapela“* (špatný rod), *„lidi zbavené šílenstvím“* (špatný pád) a v příkladu s *„jeden z ___ mejdanu“* slova, která nesedí k *mejdanu* (*sousedů, spolužáků*), nemají mužský rod (*hvězd*) nebo by potřebovala předložku *ze* (*svědků*).
+
 ## UI a vizualizace
 
 - Swiss minimalist styl + JetBrains Mono v žebříčku
 - Béžové pozadí (`#f4f1ec`), černý text, červený akcent (`#c8392c`)
 - **Sloupce v žebříčku jsou rank-based, ne procentuální** — protože jednorázový výstup z modelu nemá reálné pravděpodobnosti. Lineární decay od 100 % šířky na ~10 % šířky, aby vizualizace zůstala čitelná. Procenta jsme vyhodili záměrně — bývalo by zavádějící je ukazovat.
 - Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tě nečekala."*
+- Ze stejného důvodu (žádné skutečné pravděpodobnosti) se načítání jmenuje „AI hádá“, ne „Počítám pravděpodobnosti“, a poznámka pod žebříčkem říká, že délka sloupce ukazuje jen pořadí.
+- Věta se píše do víceřádkového pole s počítadlem slov (`0 / 40 slov`); Enter ji odešle. Slova se pak zobrazí jako menší dlaždice, aby i 40slovná věta zůstala čitelná na mobilu.
+- Chyby API se ukazují přímo na stránce (ne v `alert()`), u chyby 401 s radou zkontrolovat klíč.
 
 ## Známá omezení
 
 1. **Velmi krátká funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
 2. **Slang a regionalismy** model může označit za negramatické.
-3. **Věty nad 20 slov** nejsou podporované (UI omezení) — delší věta se do řady tlačítek přestává vejít.
+3. **Věty nad 40 slov** nejsou podporované (konstanta `MAX_WORDS`) — delší věta se už nevejde na obrazovku mobilu.
 4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí. Každý účastník workshopu si zadá vlastní klíč.
 
 ## Diagnostika
 
 V kódu jsou v `fetchPredictions()` ponechány `console.log` výpisy (`[SLOVO]` prefix), které ukazují:
+- model, který API skutečně použilo
 - `finish_reason` z API
 - `usage` (kolik tokenů model spotřeboval celkem vs. reasoning vs. completion)
 - Surový text odpovědi
@@ -124,6 +140,7 @@ Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí na
 ## Soubory
 
 - `index.html` — celá aplikace
+- `netlify.toml` — bezpečnostní hlavičky a vypnutá cache (účastníci vždy dostanou nejnovější verzi)
 - `CLAUDE.md` — tento dokument
 
 ## Autorství

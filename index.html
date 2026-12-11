@@ -4,7 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SLOVO</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100;300;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='36' fill='none' stroke='%23c8392c' stroke-width='14'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100;300;500;700;900&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet">
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -59,7 +62,7 @@ label {
   color: #111;
 }
 
-input[type=text], input[type=password] {
+input[type=password], textarea {
   width: 100%;
   padding: 18px 22px;
   font-size: 22px;
@@ -71,7 +74,24 @@ input[type=text], input[type=password] {
   border-radius: 0;
 }
 
-input:focus {
+/* Věta může mít až 40 slov, proto víceřádkové pole */
+textarea {
+  display: block;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+.word-count {
+  font-size: 13px;
+  font-weight: 700;
+  color: #666;
+  margin-top: 8px;
+  text-align: right;
+}
+
+.word-count.over { color: #c8392c; }
+
+input:focus, textarea:focus {
   outline: none;
   border-color: #c8392c;
 }
@@ -104,17 +124,18 @@ button.secondary:hover {
   color: #f4f1ec;
 }
 
+/* Při 40 slovech musí věta zůstat čitelná jako text, proto menší dlaždice */
 .words-container {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
   margin-top: 8px;
   margin-bottom: 16px;
 }
 
 .word {
-  padding: 14px 22px;
-  font-size: 22px;
+  padding: 8px 14px;
+  font-size: 19px;
   font-weight: 500;
   font-family: 'Inter', sans-serif;
   background: #fff;
@@ -138,8 +159,17 @@ button.secondary:hover {
   border-color: #c8392c;
 }
 
+/* Samostatná interpunkce (např. pomlčka) – jen se zobrazí, vybrat nejde */
+.word-punct {
+  padding: 8px 2px;
+  font-size: 19px;
+  font-weight: 500;
+  border: 2px solid transparent;
+  color: #666;
+}
+
 .context-display {
-  font-size: 22px;
+  font-size: 20px;
   line-height: 1.4;
   padding: 20px 24px;
   background: #fff;
@@ -296,8 +326,9 @@ footer {
   body { padding: 20px 16px 48px; }
   h1 { font-size: 56px; }
   .subtitle { font-size: 16px; }
-  input[type=text], input[type=password] { font-size: 18px; padding: 14px 18px; }
-  .word { font-size: 18px; padding: 12px 18px; }
+  input[type=password], textarea { font-size: 18px; padding: 14px 18px; }
+  .word, .word-punct { font-size: 16px; padding: 7px 11px; }
+  .word-punct { padding: 7px 2px; }
   .context-display { font-size: 18px; padding: 16px 18px; }
   .result-word { width: 130px; font-size: 13px; }
   .result-bar-container { height: 26px; }
@@ -319,7 +350,7 @@ footer {
 
 <!-- ============ API KEY SETUP ============ -->
 <section id="api-setup">
-  <label>OpenAI API klíč</label>
+  <label for="api-key-input">OpenAI API klíč</label>
   <input type="password" id="api-key-input" placeholder="sk-..." autocomplete="off">
   <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Nikam jinam se neposílá – jen do OpenAI, když se zeptáš na slovo.</p>
   <button onclick="saveApiKey()">Uložit a začít</button>
@@ -331,9 +362,10 @@ footer {
 
   <!-- STAGE 1: Sentence input -->
   <div id="stage-input">
-    <label>Napiš větu (max 20 slov)</label>
-    <input type="text" id="sentence-input" maxlength="400" placeholder="Na workshopu dneska večer vystoupil řečník" autocomplete="off">
-    <p class="note">Můžeš napsat cokoli – obyčejnou větu, citát, vzkaz. Pak vyber jedno slovo a uvidíš, co by na jeho místě AI předpověděla.</p>
+    <label for="sentence-input">Napiš větu</label>
+    <textarea id="sentence-input" rows="3" maxlength="600" placeholder="Na workshopu dneska večer vystoupil řečník" autocomplete="off"></textarea>
+    <p class="word-count" id="word-count"></p>
+    <p class="note">Můžeš napsat cokoli – obyčejnou větu, citát, vzkaz. Pak vyber jedno slovo a uvidíš, co by na jeho místě AI předpověděla. Zkus stejné slovo v krátké a pak v dlouhé větě: uvidíš, jak kontext mění odhad.</p>
     <button onclick="submitSentence()">Pokračovat</button>
     <div id="error-input" class="error" style="display:none"></div>
   </div>
@@ -344,18 +376,19 @@ footer {
     <div class="words-container" id="words"></div>
     <p class="note">AI uvidí celou větu s mezerou na místě tohoto slova – tedy i to, co následuje ZA ním – a předpoví, co by tam sama napsala.</p>
     <button class="secondary" onclick="backToInput()">← Zpět na větu</button>
+    <div id="error-words" class="error" style="display:none"></div>
   </div>
 
   <!-- STAGE 3: Loading -->
-  <div id="stage-loading" class="loading" style="display:none">Počítám pravděpodobnosti</div>
+  <div id="stage-loading" class="loading" style="display:none">AI hádá</div>
 
   <!-- STAGE 4: Results -->
   <div id="stage-results" style="display:none">
-    <label>Tady je dvacet nejpravděpodobnějších slov</label>
+    <label>Co by na to místo napsala AI</label>
     <div class="context-display" id="context-display"></div>
     <div class="results" id="results"></div>
-    <div id="user-rank-callout"></div>
-    <p class="token-note" id="token-note"></p>
+    <div class="user-rank-callout" id="user-rank-callout"></div>
+    <p class="token-note">Slova jsou seřazená od nejočekávanějšího po nejméně očekávané. Délka sloupce ukazuje jen pořadí, ne skutečnou pravděpodobnost.</p>
     <button onclick="backToWords()">← Vyber jiné slovo</button>
     <button class="secondary" onclick="backToInput()">Změň větu</button>
   </div>
@@ -370,159 +403,24 @@ footer {
 
 <script>
 // =============================================
-// STATE
+// NASTAVENÍ
 // =============================================
-let currentWords = [];
-let currentTargetIndex = -1;
+// gpt-6-luna je nejlevnější aktuální model OpenAI (prosinec 2026: 0,10 $ vstup
+// a 0,50 $ výstup za milion tokenů; jeden dotaz vyjde zhruba na 0,0002 $).
+// Je to reasoning model, ale přemýšlení vypínáme: na doplnění slova ho
+// nepotřebuje a s ním by odpověď byla pomalejší i dražší. Kdyby byly návrhy
+// gramaticky slabé, zkus REASONING_EFFORT = 'low'.
+const MODEL = 'gpt-6-luna';
+const REASONING_EFFORT = 'none';
+const MAX_WORDS = 40;
+const RESULT_COUNT = 20;
+const REQUEST_TIMEOUT_MS = 30000;
+const STORAGE_KEY = 'openai_api_key';
 
-// =============================================
-// API KEY
-// =============================================
-function getApiKey() {
-  return localStorage.getItem('openai_api_key');
-}
-
-function saveApiKey() {
-  const key = document.getElementById('api-key-input').value.trim();
-  hideError('error');
-  if (!key) {
-    showError('error', 'Zadej API klíč.');
-    return;
-  }
-  if (!key.startsWith('sk-')) {
-    showError('error', 'API klíč by měl začínat "sk-".');
-    return;
-  }
-  localStorage.setItem('openai_api_key', key);
-  showApp();
-}
-
-function resetApiKey() {
-  if (!confirm('Smazat uložený API klíč?')) return;
-  localStorage.removeItem('openai_api_key');
-  location.reload();
-}
-
-function showApp() {
-  document.getElementById('api-setup').style.display = 'none';
-  document.getElementById('app').style.display = 'block';
-  document.getElementById('reset-key-btn').style.display = 'block';
-  document.getElementById('sentence-input').focus();
-}
-
-// =============================================
-// FLOW
-// =============================================
-function submitSentence() {
-  hideError('error-input');
-  const text = document.getElementById('sentence-input').value.trim();
-  const words = tokenizeSentence(text);
-
-  if (words.length < 2) {
-    showError('error-input', 'Věta musí mít aspoň dvě slova.');
-    return;
-  }
-  if (words.length > 20) {
-    showError('error-input', 'Maximálně dvacet slov, prosím.');
-    return;
-  }
-
-  currentWords = words;
-  showStage('words');
-  renderWordButtons();
-}
-
-function tokenizeSentence(text) {
-  return text.trim().split(/\s+/).filter(w => w.length > 0);
-}
-
-// Rozloží token na interpunkci před slovem, jádro slova a interpunkci za ním.
-// Díky tomu z „řečník." vybereme jen „řečník" a tečku necháme ve větě.
-function splitWord(word) {
-  const m = word.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u);
-  return m ? { pre: m[1], core: m[2], post: m[3] } : { pre: '', core: word, post: '' };
-}
-
-// Jádro slova malými písmeny – pro porovnání s návrhy AI
-function normalizeWord(word) {
-  return splitWord(word).core.toLowerCase();
-}
-
-function renderWordButtons() {
-  const container = document.getElementById('words');
-  container.innerHTML = '';
-  currentWords.forEach((word, i) => {
-    const btn = document.createElement('button');
-    btn.className = 'word';
-    btn.textContent = word;
-    btn.onclick = () => selectWord(i);
-    container.appendChild(btn);
-  });
-}
-
-async function selectWord(index) {
-  currentTargetIndex = index;
-
-  // Mark visually
-  document.querySelectorAll('.word').forEach((b, i) => {
-    b.classList.toggle('selected', i === index);
-  });
-
-  showStage('loading');
-
-  // Postav cloze větu: jádro vybraného slova nahradíme ___, interpunkci kolem zachováme
-  const clozeWords = [...currentWords];
-  const parts = splitWord(currentWords[index]);
-  clozeWords[index] = parts.core ? parts.pre + '___' + parts.post : '___';
-  const clozeSentence = clozeWords.join(' ');
-  const userWord = currentWords[index];
-
-  try {
-    const predictions = await fetchPredictions(clozeSentence);
-    renderResults(predictions, userWord);
-    showStage('results');
-  } catch (err) {
-    alert('Chyba: ' + err.message);
-    showStage('words');
-  }
-}
-
-function backToInput() {
-  document.getElementById('sentence-input').focus();
-  showStage('input');
-}
-
-function backToWords() {
-  showStage('words');
-}
-
-function showStage(name) {
-  ['input', 'words', 'loading', 'results'].forEach(s => {
-    document.getElementById('stage-' + s).style.display = (s === name) ? 'block' : 'none';
-  });
-}
-
-// =============================================
-// API CALL
-// =============================================
-async function fetchPredictions(clozeSentence) {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error('Chybí API klíč.');
-
-  // Cloze + few-shot: jeden API call, který vrátí žebříček 20 slov.
-  // Few-shot příklady v systému ukazují modelu přesně, co od něj chceme.
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + apiKey
-    },
-    body: JSON.stringify({
-      model: 'gpt-5.5-2026-04-23',
-      messages: [
-        {
-          role: 'system',
-          content: `Dostaneš českou větu, ve které je jedno slovo nahrazeno značkou ___. Tvým úkolem je vypsat 20 různých českých slov, která by mohla mezeru vyplnit tak, aby věta byla gramaticky správná i významově smysluplná.
+// Cloze + few-shot: model dostane celou větu s mezerou ___ a tři vzorové
+// příklady. Všechny vzorové odpovědi musí sedět gramaticky i na to, co
+// následuje ZA mezerou – jinak by příklady učily model přesný opak pravidel.
+const SYSTEM_PROMPT = `Dostaneš českou větu, ve které je jedno slovo nahrazeno značkou ___. Tvým úkolem je vypsat 20 různých českých slov, která by mohla mezeru vyplnit tak, aby věta byla gramaticky správná i významově smysluplná.
 
 PRAVIDLA:
 - Slovo musí být ve SPRÁVNÉM TVARU (pád, číslo, rod, čas) pro daný kontext.
@@ -546,7 +444,7 @@ herec
 moderátor
 miliardář
 komik
-kapela
+kouzelník
 profesor
 ministr
 ředitel
@@ -562,24 +460,24 @@ Vstup: "Všichni byli spokojení, jen jeden z ___ mejdanu byl blázen."
 Výstup:
 hostů
 účastníků
-přátel
-kluků
-kolegů
+návštěvníků
+pořadatelů
+organizátorů
+hrdinů
+aktérů
+tanečníků
 opilců
-přítomných
-chlapů
-sousedů
-známých
-kamarádů
-pozvaných
-spolužáků
-gaunerů
-flamendrů
-hochů
-mužů
-týpků
-diváků
+hudebníků
+veteránů
+protagonistů
+tahounů
+iniciátorů
+přeživších
+pamětníků
+králů
+matadorů
 borců
+mecenášů
 
 PŘÍKLAD 3:
 Vstup: "Viděl jsem lidi ___ šílenstvím, kteří skákali z okna."
@@ -603,23 +501,219 @@ zmožené
 ochromené
 omámené
 otupělé
-zbavené`
-        },
-        {
-          role: 'user',
-          content: clozeSentence
-        }
-      ],
-      max_completion_tokens: 4000
-    })
+pohlcené`;
+
+// =============================================
+// STATE
+// =============================================
+let currentWords = [];        // tokeny věty (rozdělené podle mezer, včetně interpunkce)
+let currentTargetIndex = -1;  // index tokenu, který uživatel vybral
+
+// =============================================
+// API KEY
+// =============================================
+function getApiKey() {
+  return localStorage.getItem(STORAGE_KEY);
+}
+
+function saveApiKey() {
+  const key = document.getElementById('api-key-input').value.trim();
+  hideError('error');
+  if (!key) {
+    showError('error', 'Zadej API klíč.');
+    return;
+  }
+  if (!key.startsWith('sk-')) {
+    showError('error', 'API klíč by měl začínat „sk-“.');
+    return;
+  }
+  localStorage.setItem(STORAGE_KEY, key);
+  showApp();
+}
+
+function resetApiKey() {
+  if (!confirm('Smazat uložený API klíč?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  location.reload();
+}
+
+function showApp() {
+  document.getElementById('api-setup').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  document.getElementById('reset-key-btn').style.display = 'block';
+  document.getElementById('sentence-input').focus();
+}
+
+// =============================================
+// SLOVA A INTERPUNKCE
+// =============================================
+function tokenizeSentence(text) {
+  return text.trim().split(/\s+/).filter(w => w.length > 0);
+}
+
+// Rozloží token na interpunkci před slovem, jádro slova a interpunkci za ním.
+// Díky tomu z „řečník." vybereme jen „řečník" a tečku necháme ve větě.
+function splitWord(word) {
+  const m = word.match(/^([^\p{L}\p{N}]*)(.*?)([^\p{L}\p{N}]*)$/u);
+  return m ? { pre: m[1], core: m[2], post: m[3] } : { pre: '', core: word, post: '' };
+}
+
+// Token bez písmen a číslic (třeba samotná pomlčka) není slovo – nepočítá se
+// do limitu a nejde vybrat
+function isWord(token) {
+  return splitWord(token).core !== '';
+}
+
+// Jádro slova malými písmeny – pro porovnání s návrhy AI
+function normalizeWord(word) {
+  return splitWord(word).core.toLowerCase();
+}
+
+function countWords(text) {
+  return tokenizeSentence(text).filter(isWord).length;
+}
+
+function updateWordCount() {
+  const count = countWords(document.getElementById('sentence-input').value);
+  const el = document.getElementById('word-count');
+  el.textContent = count + ' / ' + MAX_WORDS + ' slov';
+  el.classList.toggle('over', count > MAX_WORDS);
+}
+
+// =============================================
+// FLOW
+// =============================================
+function submitSentence() {
+  hideError('error-input');
+  const text = document.getElementById('sentence-input').value;
+  const count = countWords(text);
+
+  if (count < 2) {
+    showError('error-input', 'Věta musí mít aspoň dvě slova.');
+    return;
+  }
+  if (count > MAX_WORDS) {
+    showError('error-input', 'Maximálně ' + MAX_WORDS + ' slov, prosím.');
+    return;
+  }
+
+  currentWords = tokenizeSentence(text);
+  hideError('error-words');
+  renderWordButtons();
+  showStage('words');
+}
+
+function renderWordButtons() {
+  const container = document.getElementById('words');
+  container.innerHTML = '';
+  currentWords.forEach((token, i) => {
+    if (!isWord(token)) {
+      const punct = document.createElement('span');
+      punct.className = 'word-punct';
+      punct.textContent = token;
+      container.appendChild(punct);
+      return;
+    }
+    const btn = document.createElement('button');
+    btn.className = 'word';
+    btn.textContent = token;
+    btn.dataset.index = i;
+    btn.onclick = () => selectWord(i);
+    container.appendChild(btn);
   });
+}
+
+async function selectWord(index) {
+  currentTargetIndex = index;
+  hideError('error-words');
+
+  // Vybrané slovo zůstane zvýrazněné i po návratu z výsledků
+  document.querySelectorAll('.word').forEach(b => {
+    b.classList.toggle('selected', Number(b.dataset.index) === index);
+  });
+
+  showStage('loading');
+
+  // Postav cloze větu: jádro vybraného slova nahradíme ___, interpunkci kolem zachováme
+  const { pre, post } = splitWord(currentWords[index]);
+  const clozeWords = [...currentWords];
+  clozeWords[index] = pre + '___' + post;
+
+  try {
+    const predictions = await fetchPredictions(clozeWords.join(' '));
+    renderResults(predictions);
+    showStage('results');
+  } catch (err) {
+    showError('error-words', err.message);
+    showStage('words');
+  }
+}
+
+function backToInput() {
+  // Nejdřív zobrazit, pak fokus – do skrytého pole se fokus nedá dát
+  showStage('input');
+  document.getElementById('sentence-input').focus();
+}
+
+function backToWords() {
+  showStage('words');
+}
+
+function showStage(name) {
+  ['input', 'words', 'loading', 'results'].forEach(s => {
+    document.getElementById('stage-' + s).style.display = (s === name) ? 'block' : 'none';
+  });
+}
+
+// =============================================
+// API CALL
+// =============================================
+async function fetchPredictions(clozeSentence) {
+  const apiKey = getApiKey();
+  if (!apiKey) throw new Error('Chybí API klíč.');
+
+  // Bez časového limitu by appka při výpadku API visela na načítání donekonečna
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response;
+  try {
+    response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + apiKey
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        reasoning_effort: REASONING_EFFORT,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          // Stejný formát jako příklady v promptu – levnější modely se ho drží líp
+          { role: 'user', content: 'Vstup: "' + clozeSentence + '"\nVýstup:' }
+        ],
+        // 20 českých slov je kolem 100–150 tokenů; rezerva pro případ,
+        // že by model přece jen chvíli přemýšlel
+        max_completion_tokens: 1000
+      }),
+      signal: controller.signal
+    });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('AI neodpověděla do ' + (REQUEST_TIMEOUT_MS / 1000) + ' sekund. Zkus to znovu.');
+    }
+    throw new Error('Nepodařilo se spojit s OpenAI. Jsi online?');
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!response.ok) {
     let msg = 'API chyba (' + response.status + ')';
     try {
       const err = await response.json();
-      if (err.error?.message) msg = err.error.message;
+      if (err.error?.message) msg += ': ' + err.error.message;
     } catch (e) {}
+    if (response.status === 401) msg += ' Zkontroluj API klíč (vpravo nahoře „změnit klíč“).';
     throw new Error(msg);
   }
 
@@ -628,20 +722,21 @@ zbavené`
   const finishReason = data.choices?.[0]?.finish_reason || '';
 
   // Debug do konzole – uvidíme přesně, co model vrátil
+  console.log('[SLOVO] model:', data.model);
   console.log('[SLOVO] finish_reason:', finishReason);
   console.log('[SLOVO] usage:', data.usage);
   console.log('[SLOVO] raw content:', JSON.stringify(text));
 
-  // Parsuj řádek po řádku, deduplikuj
+  // Parsuj řádek po řádku, deduplikuj bez ohledu na velikost písmen
   const seen = new Set();
-  const words = text.split('\n')
-    .map(l => extractFirstWord(l))
-    .filter(w => {
-      if (!w || seen.has(w)) return false;
-      seen.add(w);
-      return true;
-    })
-    .slice(0, 20);
+  const words = [];
+  for (const line of text.split('\n')) {
+    const word = extractWord(line);
+    if (!word || seen.has(word.toLowerCase())) continue;
+    seen.add(word.toLowerCase());
+    words.push(word);
+    if (words.length === RESULT_COUNT) break;
+  }
 
   if (words.length === 0) {
     // Diagnostika: ukaž, co model vrátil
@@ -651,48 +746,51 @@ zbavené`
     } else if (!text.trim()) {
       diag += ' (vrátil prázdný text, finish_reason: ' + finishReason + ')';
     } else {
-      diag += ' Vrátil: "' + text.slice(0, 200) + '"';
+      diag += ' Vrátil: „' + text.slice(0, 200) + '“';
     }
     throw new Error(diag);
   }
 
-  return words.map((word, i) => ({
-    tokenDisplay: word,
-    rank: i + 1
-  }));
+  return words;
 }
 
-function extractFirstWord(text) {
-  if (!text) return '';
-  // Vezmi první sekvenci písmen (české diakritiky včetně) z textu
-  const cleaned = text.trim().replace(/^["'„"]+/, '');
-  const match = cleaned.match(/^([A-Za-záčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ]+)/);
-  return match ? match[1].toLowerCase() : '';
+// Z řádku odpovědi vytáhne slovo. Levnější modely občas přidají číslování
+// nebo odrážku („1. řečník“, „- host“), proto je nejdřív umažeme.
+// Velikost písmen necháváme, jak ji model napsal (kvůli vlastním jménům).
+function extractWord(line) {
+  const cleaned = line.trim().replace(/^(?:\d+[.)]|[-*•–])\s*/, '');
+  if (cleaned.endsWith(':')) return '';  // zopakovaný nadpis typu „Výstup:“
+  const match = cleaned.match(/[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*/u);
+  return match ? match[0] : '';
 }
 
 // =============================================
 // RENDERING
 // =============================================
-function renderResults(predictions, userWord) {
-  // Context display with marked word
+function renderResults(predictions) {
+  const token = currentWords[currentTargetIndex];
+  const { pre, core, post } = splitWord(token);
+
+  // Věta s vyznačeným slovem – interpunkce zůstane mimo zvýraznění
   const before = currentWords.slice(0, currentTargetIndex);
   const after = currentWords.slice(currentTargetIndex + 1);
   const ctx = document.getElementById('context-display');
   ctx.innerHTML = '';
-  if (before.length) ctx.appendChild(document.createTextNode(before.join(' ') + ' '));
+  ctx.append((before.length ? before.join(' ') + ' ' : '') + pre);
   const span = document.createElement('span');
   span.className = 'marked';
-  span.textContent = userWord;
-  ctx.appendChild(span);
-  if (after.length) ctx.appendChild(document.createTextNode(' ' + after.join(' ')));
+  span.textContent = core;
+  ctx.append(span);
+  ctx.append(post + (after.length ? ' ' + after.join(' ') : ''));
 
-  // Result rows
+  // Řádky žebříčku
   const results = document.getElementById('results');
   results.innerHTML = '';
   const total = predictions.length;
+  const userKey = normalizeWord(token);
   let userRank = -1;
 
-  predictions.forEach((p, i) => {
+  predictions.forEach((prediction, i) => {
     const row = document.createElement('div');
     row.className = 'result-row';
 
@@ -703,7 +801,7 @@ function renderResults(predictions, userWord) {
 
     const word = document.createElement('div');
     word.className = 'result-word';
-    word.textContent = p.tokenDisplay;
+    word.textContent = prediction;
     row.appendChild(word);
 
     const barCt = document.createElement('div');
@@ -712,11 +810,11 @@ function renderResults(predictions, userWord) {
     const bar = document.createElement('div');
     bar.className = 'result-bar';
 
-    // Rank-based šířka: lineární decay od 100 % na ~10 %
-    const widthPct = Math.max(8, 100 - (i / Math.max(1, total - 1)) * 90);
+    // Rank-based šířka: lineární pokles od 100 % na 10 %
+    const widthPct = 100 - (i / Math.max(1, total - 1)) * 90;
 
     // Porovnání bez ohledu na velikost písmen a interpunkci („řečník." = „řečník")
-    if (userRank === -1 && normalizeWord(p.tokenDisplay) === normalizeWord(userWord)) {
+    if (userRank === -1 && normalizeWord(prediction) === userKey) {
       userRank = i + 1;
       bar.classList.add('user');
     }
@@ -731,16 +829,12 @@ function renderResults(predictions, userWord) {
 
   // Callout – v textu ukazujeme slovo bez interpunkce, protože ta se neporovnává
   const callout = document.getElementById('user-rank-callout');
-  const userCore = splitWord(userWord).core || userWord;
-  callout.className = 'user-rank-callout';
+  const quoted = '<strong>„' + escapeHtml(core) + '“</strong>';
   if (userRank > -1) {
-    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userCore) + '"</strong> se umístilo na <strong>' + userRank + '. místě</strong> v žebříčku AI.';
+    callout.innerHTML = 'Tvoje slovo ' + quoted + ' se umístilo na <strong>' + userRank + '. místě</strong> v žebříčku AI.';
   } else {
-    callout.innerHTML = 'Tvoje slovo <strong>"' + escapeHtml(userCore) + '"</strong> se do žebříčku <strong>vůbec nedostalo</strong>. AI tě nečekala.';
+    callout.innerHTML = 'Tvoje slovo ' + quoted + ' se do žebříčku <strong>vůbec nedostalo</strong>. AI tě nečekala.';
   }
-
-  // Poznámka
-  document.getElementById('token-note').textContent = 'Slova jsou seřazena od nejočekávanějšího po méně očekávaná. Délka sloupce reflektuje pořadí.';
 }
 
 // =============================================
@@ -767,12 +861,21 @@ function escapeHtml(s) {
 // =============================================
 window.addEventListener('DOMContentLoaded', () => {
   if (getApiKey()) showApp();
+
   document.getElementById('api-key-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') saveApiKey();
   });
-  document.getElementById('sentence-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') submitSentence();
+
+  const sentenceInput = document.getElementById('sentence-input');
+  sentenceInput.addEventListener('keydown', e => {
+    // Enter větu odešle – nový řádek v ní nepotřebujeme
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      submitSentence();
+    }
   });
+  sentenceInput.addEventListener('input', updateWordCount);
+  updateWordCount();
 });
 </script>
 
