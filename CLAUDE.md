@@ -131,6 +131,7 @@ Příklady musí samy dodržovat pravidla, jinak model učí opak. V prosinci 20
 - Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tohle slovo nečekala."*
 - Ze stejného důvodu (žádné skutečné pravděpodobnosti) se načítání jmenuje „AI hádá“, ne „Počítám pravděpodobnosti“, a poznámka pod žebříčkem říká, že délka sloupce ukazuje jen pořadí.
 - Věta se píše do víceřádkového pole s počítadlem slov (`0 / 40 slov`); Enter ji odešle. Slova se pak zobrazí jako menší dlaždice, aby i 40slovná věta zůstala čitelná na mobilu.
+- Patička nese podpis AIdventu 2026 (den 13) podle `snippety/aidvent-podpis.html` z projektu advent26.
 - Chyby API se ukazují přímo na stránce (ne v `alert()`), u chyby 401 s radou zkontrolovat klíč.
 
 ## Známá omezení
