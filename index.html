@@ -405,13 +405,13 @@ footer {
 // =============================================
 // NASTAVENÍ
 // =============================================
-// gpt-6-luna je nejlevnější aktuální model OpenAI (prosinec 2026: 0,10 $ vstup
-// a 0,50 $ výstup za milion tokenů; jeden dotaz vyjde zhruba na 0,0002 $).
-// Je to reasoning model, ale přemýšlení vypínáme: na doplnění slova ho
-// nepotřebuje a s ním by odpověď byla pomalejší i dražší. Kdyby byly návrhy
-// gramaticky slabé, zkus REASONING_EFFORT = 'low'.
-const MODEL = 'gpt-6-luna';
-const REASONING_EFFORT = 'none';
+// gpt-6.2-sol: nejlevnější model, který ještě pozná, jak kontext mění smysl
+// věty. Levnější gpt-6-luna dávala na „expertka zcela bez ___“ skoro stejné
+// tipy s „psal o tom i Blesk“ i bez toho, a tím celá demonstrace padala.
+// Jeden dotaz vyjde zhruba na 0,002 $ (prosinec 2026). Přemýšlení vypnout
+// nejde, model 'none' odmítá, 'low' stačí.
+const MODEL = 'gpt-6.2-sol';
+const REASONING_EFFORT = 'low';
 const MAX_WORDS = 40;
 const RESULT_COUNT = 20;
 const REQUEST_TIMEOUT_MS = 30000;
@@ -718,9 +718,9 @@ async function fetchPredictions(clozeSentence) {
           // Stejný formát jako příklady v promptu – levnější modely se ho drží líp
           { role: 'user', content: 'Vstup: "' + clozeSentence + '"\nVýstup:' }
         ],
-        // 20 českých slov je kolem 100–150 tokenů; rezerva pro případ,
-        // že by model přece jen chvíli přemýšlel
-        max_completion_tokens: 1000
+        // 20 českých slov je kolem 100 tokenů; zbytek je rezerva
+        // pro případ, že by model chvíli přemýšlel
+        max_completion_tokens: 2000
       }),
       signal: controller.signal
     });

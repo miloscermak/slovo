@@ -17,17 +17,34 @@ Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na zá
 
 ## Použitý model
 
-**`gpt-6-luna`** (OpenAI Chat Completions API), nastavený v konstantě `MODEL` na začátku skriptu.
+**`gpt-6.2-sol`** (OpenAI Chat Completions API), nastavený v konstantě `MODEL` na začátku skriptu. Cena 2 $ za milion vstupních a 10 $ za milion výstupních tokenů, jeden dotaz vyjde zhruba na **0,002 $** (asi 500 dotazů za dolar) a odpověď přijde za 2–4 s.
 
-Proč tenhle: v prosinci 2026 je to nejlevnější aktuální (ne deprecated) model OpenAI — 0,10 $ za milion vstupních a 0,50 $ za milion výstupních tokenů. Jeden dotaz (prompt s příklady ~1 000 tokenů + 20 slov) vyjde zhruba na **0,0002 $**, tedy asi 5 000 dotazů za dolar. Předchozí `gpt-5.5-2026-04-23` s až 4 000 tokeny přemýšlení byl řádově dražší i pomalejší.
+### Proč ne nejlevnější model
+
+Celé demo stojí na tom, že **kontext změní tipy**. Testovací dvojice z workshopů:
+- *„Na workshopu AI přednášela expertka zcela bez ___.“* → přípravy, poznámek, prezentace…
+- *„Naprostý šok, psal o tom i Blesk. Na workshopu AI přednášela expertka zcela bez ___.“* → oblečení, šatů, prádla…
+
+Tohle umí jen dost velký model: musí vědět, že „psal o tom Blesk“ znamená skandál. Test z 12. 12. 2026 (přes OpenRouter, stejný prompt):
+
+| Model | Cena za dotaz | Pozná Blesk? |
+|---|---|---|
+| `gpt-6-luna` (none / low / medium) | 0,0001–0,0005 $ | ne, obě věty dávají přípravy, ostychu, zábran |
+| `gpt-5.6-luna` | 0,0005 $ | ne |
+| `gpt-6.1-terra` (s přemýšlením i bez) | 0,001–0,0025 $ | jen občas |
+| **`gpt-6.2-sol` (low)** | **0,002 $** | **ano, 4× z 5** |
+| `gpt-6-sol` (medium) | 0,006 $ | ano, 2× ze 2 |
+| `gpt-5.5` (none i medium) | 0,006–0,02 $ | ano, pokaždé |
+
+V prosinci 2026 jsme kvůli ceně na pár dní přešli na `gpt-6-luna` s vypnutým přemýšlením a demo přestalo fungovat. **Na levnější model nepřecházej, dokud na něm neprojde tahle dvojice vět.**
 
 Nastavení volání:
-- **`reasoning_effort: 'none'`** (konstanta `REASONING_EFFORT`) — luna je reasoning model, ale na doplnění slova přemýšlení nepotřebuje. Kdyby byly návrhy gramaticky slabé, zkus `'low'`.
-- **`max_completion_tokens: 1000`** — 20 slov je kolem 100–150 tokenů, zbytek je rezerva.
+- **`reasoning_effort: 'low'`** (konstanta `REASONING_EFFORT`) — gpt-6.2-sol hodnotu `'none'` odmítá s chybou. Na `'low'` v testu skoro nepřemýšlel a odpověď nezdržel.
+- **`max_completion_tokens: 2000`** — 20 slov je kolem 100 tokenů, zbytek je rezerva pro přemýšlení.
 - `temperature` neposíláme.
 - Časový limit 30 s (`REQUEST_TIMEOUT_MS`), aby appka při výpadku API nevisela na načítání.
 
-**OpenRouter:** appka bere i klíč od OpenRouteru (začíná `sk-or-`, rozhoduje `getProvider()`). Dotaz pak jde na `openrouter.ai/api/v1` s modelem `openai/gpt-6-luna` za stejnou cenu. V prosinci 2026 ověřeno naživo: OpenRouter přijímá `reasoning_effort: 'none'` i `max_completion_tokens` a jeden tip SLOVA stojí kolem 0,0001 $.
+**OpenRouter:** appka bere i klíč od OpenRouteru (začíná `sk-or-`, rozhoduje `getProvider()`). Dotaz pak jde na `openrouter.ai/api/v1` s modelem `openai/gpt-6.2-sol` za stejnou cenu. V prosinci 2026 ověřeno naživo: OpenRouter přijímá `reasoning_effort` i `max_completion_tokens`.
 
 Starší levné modely (`gpt-4.1-mini`, `gpt-4o-mini`, `gpt-5.4-nano`) OpenAI vede jako deprecated, `gpt-4.1-nano` už je vypnutý.
 
@@ -68,7 +85,7 @@ Systémový prompt obsahuje **tři detailní příklady** vzorových vstupů a v
 Místo opakovaného vzorkování AI **najednou vygeneruje žebříček 20 slov** seřazený od nejočekávanějšího po nejméně očekávané. Jeden API call, rychlejší a koherentnější.
 
 **d) Upgrade modelu**
-Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky), pak na `gpt-5.5-2026-04-23` a v prosinci 2026 kvůli ceně na `gpt-6-luna` s vypnutým přemýšlením.
+Z `gpt-4o-mini` jsme přešli nejprve na `gpt-4o` (řádově lepší česky), pak na `gpt-5.5-2026-04-23` a v prosinci 2026 na levnější `gpt-6.2-sol`. Pokus s ještě levnější `gpt-6-luna` nevyšel (viz Použitý model).
 
 **e) Vstup ve stejném formátu jako příklady**
 Uživatelská zpráva má tvar `Vstup: "…věta s ___…"` + `Výstup:`, přesně jako few-shot příklady. Levnější modely se takového vzoru drží spolehlivěji.
@@ -141,10 +158,13 @@ Repozitář: [github.com/miloscermak/slovo](https://github.com/miloscermak/slovo
 
 Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí nasazení. Žádný build step, publish directory je kořen repozitáře.
 
+## Zrušené pokusy
+
+**DALŠÍ SLOVO** (prosinec 2026): sesterská appka ve složce `dalsislovo/`, která tipovala další slovo po napsaném textu místo doplnění mezery. Fungovala špatně, a tak jsme ji zrušili. Kód zůstal v historii gitu (commit `6be676a` a oprava `76791a4`).
+
 ## Soubory
 
 - `index.html` — celá aplikace
-- `dalsislovo/` — sesterská appka DALŠÍ SLOVO: AI tipuje další slovo po napsaném textu, ne doplnění mezery (vlastní `CLAUDE.md` uvnitř, na webu na adrese `/dalsislovo/`)
 - `netlify.toml` — bezpečnostní hlavičky a vypnutá cache (účastníci vždy dostanou nejnovější verzi)
 - `CLAUDE.md` — tento dokument
 
