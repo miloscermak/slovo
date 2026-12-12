@@ -128,7 +128,7 @@ Příklady musí samy dodržovat pravidla, jinak model učí opak. V prosinci 20
 - Swiss minimalist styl + JetBrains Mono v žebříčku
 - Béžové pozadí (`#f4f1ec`), černý text, červený akcent (`#c8392c`)
 - **Sloupce v žebříčku jsou rank-based, ne procentuální** — protože jednorázový výstup z modelu nemá reálné pravděpodobnosti. Lineární decay od 100 % šířky na ~10 % šířky, aby vizualizace zůstala čitelná. Procenta jsme vyhodili záměrně — bývalo by zavádějící je ukazovat.
-- Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tě nečekala."*
+- Pokud je slovo uživatele v žebříčku, je jeho sloupec **červený** a callout pod žebříčkem to oznámí. Pokud není, callout řekne: *„AI tohle slovo nečekala."*
 - Ze stejného důvodu (žádné skutečné pravděpodobnosti) se načítání jmenuje „AI hádá“, ne „Počítám pravděpodobnosti“, a poznámka pod žebříčkem říká, že délka sloupce ukazuje jen pořadí.
 - Věta se píše do víceřádkového pole s počítadlem slov (`0 / 40 slov`); Enter ji odešle. Slova se pak zobrazí jako menší dlaždice, aby i 40slovná věta zůstala čitelná na mobilu.
 - Chyby API se ukazují přímo na stránce (ne v `alert()`), u chyby 401 s radou zkontrolovat klíč.
