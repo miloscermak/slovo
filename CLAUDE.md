@@ -10,14 +10,22 @@ Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na zá
 
 ## Architektura
 
-- **Jeden HTML soubor** (`index.html`) — vzhled, styly i logika, vše v jednom
-- **Žádný server, žádná databáze** — vše běží v prohlížeči uživatele
-- **API klíč v `localStorage`** — uloží se jen lokálně, nikam jinam se neposílá kromě OpenAI (nebo OpenRouteru, viz níže)
-- **Hostování:** statický soubor, deploy přes Netlify (viz níže). Funguje i po otevření přímo z disku.
+- **Stránka** (`index.html`) — vzhled, styly i logika. Model, prompt a formát dotazu jsou zvlášť ve `slovo-ai.js`, protože je sdílí se serverovou funkcí.
+- **Dvě cesty k modelu:**
+  - **Bez klíče (výchozí na webu):** stránka pošle jen větu s mezerou na `/api/hadej`, serverovou funkci na Netlify (`netlify/functions/hadej.mjs`). Ta se zeptá OpenRouteru se sdíleným klíčem. Prompt a model drží server, takže funkce neumí nic než vrátit 20 slov.
+  - **Vlastní klíč:** kdo si ho zadá (tlačítko „vlastní klíč“ vpravo nahoře), jde z prohlížeče rovnou do OpenAI nebo OpenRouteru jako dřív. Klíč zůstává v `localStorage` a nikam jinam se neposílá. Hodí se na workshopy, kde celý sál sdílí jednu IP adresu.
+- **Žádná databáze.** Po otevření přímo z disku funkce neexistuje, appka pak chce vlastní klíč.
+
+### Sdílený klíč a příspěvky
+
+- Klíč od OpenRouteru je na Netlify v proměnné prostředí **`OPENROUTER_API_KEY`** (prosinec 2026, limit útraty asi 5 $ nastavený přímo u klíče na OpenRouteru). Do prohlížeče se nedostane.
+- **Ochrana kreditu:** pevný limit u klíče (po vyčerpání OpenRouter vrací 402/403, funkce z toho udělá 402 a appka nabídne vlastní klíč nebo příspěvek), limit 20 dotazů za minutu z jedné IP (`config.rateLimit` ve funkci, Netlify ho umí na všech tarifech) a kontrola vstupu (jedna mezera `___`, nejvýš 620 znaků).
+- Funkce posílá OpenRouteru hlavičky `HTTP-Referer` a `X-Title: SLOVO`, takže v přehledu útraty je SLOVO pod svým jménem.
+- **Příspěvek:** pod žebříčkem (jen při hádání bez vlastního klíče) je prosba o příspěvek a odkaz na Stripe Payment Link (`DONATE_URL` ve stránce). Peníze jdou na Stripe účet, kredit na OpenRouteru se nedobíjí sám.
 
 ## Použitý model
 
-**`gpt-6.2-sol`** (OpenAI Chat Completions API), nastavený v konstantě `MODEL` na začátku skriptu. Cena 2 $ za milion vstupních a 10 $ za milion výstupních tokenů, jeden dotaz vyjde zhruba na **0,002 $** (asi 500 dotazů za dolar) a odpověď přijde za 2–4 s.
+**`gpt-6.2-sol`** (OpenAI Chat Completions API), nastavený v `MODEL` ve `slovo-ai.js` (platí pro obě cesty, s vlastním klíčem i bez něj). Cena 2 $ za milion vstupních a 10 $ za milion výstupních tokenů, jeden dotaz vyjde zhruba na **0,002 $** (asi 500 dotazů za dolar) a odpověď přijde za 2–4 s.
 
 ### Proč ne nejlevnější model
 
@@ -39,7 +47,7 @@ Tohle umí jen dost velký model: musí vědět, že „psal o tom Blesk“ znam
 V prosinci 2026 jsme kvůli ceně na pár dní přešli na `gpt-6-luna` s vypnutým přemýšlením a demo přestalo fungovat. **Na levnější model nepřecházej, dokud na něm neprojde tahle dvojice vět.**
 
 Nastavení volání:
-- **`reasoning_effort: 'low'`** (konstanta `REASONING_EFFORT`) — gpt-6.2-sol hodnotu `'none'` odmítá s chybou. Na `'low'` v testu skoro nepřemýšlel a odpověď nezdržel.
+- **`reasoning_effort: 'low'`** (`REASONING_EFFORT` ve `slovo-ai.js`) — gpt-6.2-sol hodnotu `'none'` odmítá s chybou. Na `'low'` v testu skoro nepřemýšlel a odpověď nezdržel.
 - **`max_completion_tokens: 2000`** — 20 slov je kolem 100 tokenů, zbytek je rezerva pro přemýšlení.
 - `temperature` neposíláme.
 - Časový limit 30 s (`REQUEST_TIMEOUT_MS`), aby appka při výpadku API nevisela na načítání.
@@ -139,7 +147,7 @@ Příklady musí samy dodržovat pravidla, jinak model učí opak. V prosinci 20
 1. **Velmi krátká funkční slova** (*jen, a, i, že, ne*) občas vrátí nesmysluplné varianty, protože v dané pozici je v češtině extrémní variabilita.
 2. **Slang a regionalismy** model může označit za negramatické.
 3. **Věty nad 40 slov** nejsou podporované (konstanta `MAX_WORDS`) — delší věta se už nevejde na obrazovku mobilu.
-4. **API klíč je v prohlížeči** — pro veřejný deploy by bylo lepší mít backend, který klíč drží. Pro demonstraci a osobní použití stačí. Každý účastník workshopu si zadá vlastní klíč.
+4. **Sdílený kredit je konečný** — po vyčerpání limitu u klíče hádání bez klíče přestane fungovat, dokud se limit na OpenRouteru nezvedne. Kdo zadá vlastní klíč, hádá dál.
 
 ## Diagnostika
 
@@ -157,7 +165,7 @@ Pokud appka selhává, otevři DevTools (Cmd+Option+I, záložka Console) a uvid
 
 Repozitář: [github.com/miloscermak/slovo](https://github.com/miloscermak/slovo)
 
-Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí nasazení. Žádný build step, publish directory je kořen repozitáře.
+Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí nasazení. Žádný build step, publish directory je kořen repozitáře. Funkci z `netlify/functions/` Netlify při nasazení zabalí sám. Místně jde zabalit příkazem `netlify build --offline` (výstup v `.netlify/`, je v `.gitignore`).
 
 ## Zrušené pokusy
 
@@ -165,8 +173,10 @@ Publikuje se přes **Netlify** napojený na GitHub — push do `main` spustí na
 
 ## Soubory
 
-- `index.html` — celá aplikace
-- `netlify.toml` — bezpečnostní hlavičky a vypnutá cache (účastníci vždy dostanou nejnovější verzi)
+- `index.html` — stránka: vzhled, styly a logika
+- `slovo-ai.js` — model, prompt a formát dotazu, společné pro stránku i funkci
+- `netlify/functions/hadej.mjs` — serverová funkce pro hádání se sdíleným klíčem (`/api/hadej`)
+- `netlify.toml` — bezpečnostní hlavičky, vypnutá cache (účastníci vždy dostanou nejnovější verzi) a balení funkce přes esbuild
 - `CLAUDE.md` — tento dokument
 
 ## Autorství

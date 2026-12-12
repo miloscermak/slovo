@@ -276,6 +276,39 @@ button.secondary:hover {
 
 .user-rank-callout strong { color: #c8392c; }
 
+/* Proč se ukazuje formulář na klíč (třeba došel sdílený kredit) */
+.setup-reason {
+  background: #fff;
+  border-left: 4px solid #c8392c;
+  padding: 16px 20px;
+  margin-bottom: 32px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.setup-reason p { margin: 0; }
+.setup-reason p + p { margin-top: 10px; }
+
+/* Prosba o příspěvek pod žebříčkem: drobná, až za tlačítky */
+.support {
+  margin-top: 48px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(0,0,0,0.15);
+  font-size: 14px;
+  line-height: 1.5;
+  color: #444;
+}
+
+.support p { margin: 0 0 10px; }
+
+.support-link {
+  color: #c8392c;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.support-link:hover { text-decoration: underline; }
+
 .note {
   font-size: 13px;
   color: #666;
@@ -389,7 +422,7 @@ a.aidvent-signature:focus-visible {
 </head>
 <body>
 
-<button class="reset-key" id="reset-key-btn" onclick="resetApiKey()" style="display:none">změnit klíč</button>
+<button class="reset-key" id="reset-key-btn" style="display:none">změnit klíč</button>
 
 <div class="wrap">
 
@@ -400,10 +433,12 @@ a.aidvent-signature:focus-visible {
 
 <!-- ============ API KEY SETUP ============ -->
 <section id="api-setup">
+  <div id="setup-reason" class="setup-reason" style="display:none"></div>
   <label for="api-key-input">API klíč (OpenAI nebo OpenRouter)</label>
   <input type="password" id="api-key-input" placeholder="sk-… nebo sk-or-…" autocomplete="off">
   <p class="note">Klíč zůstane jen ve tvém prohlížeči (localStorage). Posílá se jen do OpenAI (nebo do OpenRouteru, když zadáš jeho klíč „sk-or-…“), a to jen když se zeptáš na slovo.</p>
   <button onclick="saveApiKey()">Uložit a začít</button>
+  <button class="secondary" id="cancel-key-btn" onclick="showApp()" style="display:none">Zpět bez klíče</button>
   <div id="error" class="error" style="display:none"></div>
 </section>
 
@@ -441,6 +476,12 @@ a.aidvent-signature:focus-visible {
     <p class="token-note">Slova jsou seřazená od nejočekávanějšího po nejméně očekávané. Délka sloupce ukazuje jen pořadí, ne skutečnou pravděpodobnost.</p>
     <button onclick="backToWords()">← Vyber jiné slovo</button>
     <button class="secondary" onclick="backToInput()">Změň větu</button>
+
+    <!-- Jen u hádání se sdíleným klíčem: kdo má vlastní, platí si dotazy sám -->
+    <div class="support" id="support" style="display:none">
+      <p>SLOVO běží na mém API klíči a každé hádání stojí asi pět haléřů. Když přispěješ padesátikorunou, zaplatíš tím stovky dalších tipů pro sebe i pro ostatní.</p>
+      <a class="support-link" data-donate target="_blank" rel="noopener">Přispět na provoz ↗</a>
+    </div>
   </div>
 
 </section>
@@ -460,113 +501,32 @@ a.aidvent-signature:focus-visible {
   </p>
 </footer>
 
+<script src="slovo-ai.js"></script>
 <script>
 // =============================================
 // NASTAVENÍ
 // =============================================
-// gpt-6.2-sol: nejlevnější model, který ještě pozná, jak kontext mění smysl
-// věty. Levnější gpt-6-luna dávala na „expertka zcela bez ___“ skoro stejné
-// tipy s „psal o tom i Blesk“ i bez toho, a tím celá demonstrace padala.
-// Jeden dotaz vyjde zhruba na 0,002 $ (prosinec 2026). Přemýšlení vypnout
-// nejde, model 'none' odmítá, 'low' stačí.
-const MODEL = 'gpt-6.2-sol';
-const REASONING_EFFORT = 'low';
+// Model, prompt a formát dotazu jsou ve slovo-ai.js, sdílí je se serverovou funkcí
+const { MODEL, REASONING_EFFORT, MAX_COMPLETION_TOKENS, SYSTEM_PROMPT } = globalThis.SLOVO_AI;
 const MAX_WORDS = 40;
 const RESULT_COUNT = 20;
 const REQUEST_TIMEOUT_MS = 30000;
 const STORAGE_KEY = 'openai_api_key';
 
-// Cloze + few-shot: model dostane celou větu s mezerou ___ a tři vzorové
-// příklady. Všechny vzorové odpovědi musí sedět gramaticky i na to, co
-// následuje ZA mezerou – jinak by příklady učily model přesný opak pravidel.
-const SYSTEM_PROMPT = `Dostaneš českou větu, ve které je jedno slovo nahrazeno značkou ___. Tvým úkolem je vypsat 20 různých českých slov, která by mohla mezeru vyplnit tak, aby věta byla gramaticky správná i významově smysluplná.
-
-PRAVIDLA:
-- Slovo musí být ve SPRÁVNÉM TVARU (pád, číslo, rod, čas) pro daný kontext.
-- Slovo musí dávat smysl s ohledem na CELOU větu – tedy i na to, co následuje ZA mezerou.
-- Seřaď od nejočekávanějšího po méně očekávané, ale stále smysluplné.
-- Chci 20 RŮZNÝCH slov, žádné opakování.
-- Mix: většina obvyklých, několik kreativních, ale vždy gramaticky a sémanticky platných.
-
-FORMÁT: jedno slovo na řádek, bez číslování, bez interpunkce, bez vysvětlení.
-
-PŘÍKLAD 1:
-Vstup: "Na workshopu dneska večer vystoupil ___."
-Výstup:
-řečník
-host
-zpěvák
-novinář
-hudebník
-politik
-herec
-moderátor
-miliardář
-komik
-kouzelník
-profesor
-ministr
-ředitel
-expert
-autor
-spisovatel
-sportovec
-vědec
-prezident
-
-PŘÍKLAD 2:
-Vstup: "Všichni byli spokojení, jen jeden z ___ mejdanu byl blázen."
-Výstup:
-hostů
-účastníků
-návštěvníků
-pořadatelů
-organizátorů
-hrdinů
-aktérů
-tanečníků
-opilců
-hudebníků
-veteránů
-protagonistů
-tahounů
-iniciátorů
-přeživších
-pamětníků
-králů
-matadorů
-borců
-mecenášů
-
-PŘÍKLAD 3:
-Vstup: "Viděl jsem lidi ___ šílenstvím, kteří skákali z okna."
-Výstup:
-posedlé
-zasažené
-ovládané
-zachvácené
-postižené
-trpící
-zničené
-pomatené
-strhané
-přemožené
-sevřené
-naplněné
-oslepené
-zaslepené
-opojené
-zmožené
-ochromené
-omámené
-otupělé
-pohlcené`;
+// Bez vlastního klíče se hádá přes serverovou funkci se sdíleným klíčem
+// (netlify/functions/hadej.mjs). Funguje jen na webu, ne po otevření z disku.
+const SHARED_URL = '/api/hadej';
+const DONATE_URL = 'https://buy.stripe.com/dRmcN50xf2So7eybO93ZK00';
 
 // =============================================
 // STATE
 // =============================================
 let currentWords = [];        // tokeny věty (rozdělené podle mezer, včetně interpunkce)
 let currentTargetIndex = -1;  // index tokenu, který uživatel vybral
+
+// Sdílený klíč jde použít jen na webu (po otevření z disku funkce neexistuje)
+// a jen dokud v tomhle sezení nevyšlo najevo, že kredit došel
+let sharedAvailable = location.protocol.startsWith('http');
 
 // =============================================
 // API KEY
@@ -624,8 +584,49 @@ function resetApiKey() {
 function showApp() {
   document.getElementById('api-setup').style.display = 'none';
   document.getElementById('app').style.display = 'block';
-  document.getElementById('reset-key-btn').style.display = 'block';
+  updateKeyButton();
   document.getElementById('sentence-input').focus();
+}
+
+// S uloženým klíčem jde klíč změnit, bez něj si ho člověk může zadat
+function updateKeyButton() {
+  const btn = document.getElementById('reset-key-btn');
+  const ownKey = Boolean(getApiKey());
+  btn.textContent = ownKey ? 'změnit klíč' : 'vlastní klíč';
+  btn.onclick = ownKey ? resetApiKey : () => openKeySetup();
+  btn.style.display = (ownKey || sharedAvailable) ? 'block' : 'none';
+}
+
+// Formulář na vlastní klíč. Volitelně s vysvětlením proč a s odkazem na příspěvek.
+function openKeySetup(reason = '', withDonate = false) {
+  const box = document.getElementById('setup-reason');
+  box.innerHTML = '';
+  if (reason) {
+    const text = document.createElement('p');
+    text.textContent = reason;
+    box.append(text);
+    if (withDonate) {
+      const line = document.createElement('p');
+      line.append(donateLink());
+      box.append(line);
+    }
+  }
+  box.style.display = reason ? 'block' : 'none';
+  document.getElementById('cancel-key-btn').style.display = sharedAvailable ? '' : 'none';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('reset-key-btn').style.display = 'none';
+  document.getElementById('api-setup').style.display = 'block';
+  document.getElementById('api-key-input').focus();
+}
+
+function donateLink() {
+  const link = document.createElement('a');
+  link.className = 'support-link';
+  link.href = DONATE_URL;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  link.textContent = 'Přispět na provoz ↗';
+  return link;
 }
 
 // =============================================
@@ -726,10 +727,15 @@ async function selectWord(index) {
   try {
     const predictions = await fetchPredictions(clozeWords.join(' '));
     renderResults(predictions);
+    document.getElementById('support').style.display = getApiKey() ? 'none' : 'block';
     showStage('results');
   } catch (err) {
-    showError('error-words', err.message);
     showStage('words');
+    if (err.needsKey) {
+      openKeySetup(err.message, err.withDonate);
+      return;
+    }
+    showError('error-words', err.message);
   }
 }
 
@@ -752,18 +758,30 @@ function showStage(name) {
 // =============================================
 // API CALL
 // =============================================
-async function fetchPredictions(clozeSentence) {
-  const apiKey = getApiKey();
-  if (!apiKey) throw new Error('Chybí API klíč.');
-  const provider = getProvider(apiKey);
-
-  // Bez časového limitu by appka při výpadku API visela na načítání donekonečna
+// Bez časového limitu by appka při výpadku API visela na načítání donekonečna.
+// Výpadek spojení označí (err.network), ať volající napíše, co se asi stalo.
+async function fetchWithTimeout(url, options) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      throw new Error('AI neodpověděla do ' + (REQUEST_TIMEOUT_MS / 1000) + ' sekund. Zkus to znovu.');
+    }
+    err.network = true;
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
+// Vlastní klíč: dotaz jde z prohlížeče rovnou do OpenAI nebo OpenRouteru
+async function askWithOwnKey(clozeSentence, apiKey) {
+  const provider = getProvider(apiKey);
   let response;
   try {
-    response = await fetch(provider.url + '/chat/completions', {
+    response = await fetchWithTimeout(provider.url + '/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -774,22 +792,14 @@ async function fetchPredictions(clozeSentence) {
         reasoning_effort: REASONING_EFFORT,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
-          // Stejný formát jako příklady v promptu – levnější modely se ho drží líp
-          { role: 'user', content: 'Vstup: "' + clozeSentence + '"\nVýstup:' }
+          { role: 'user', content: globalThis.SLOVO_AI.userMessage(clozeSentence) }
         ],
-        // 20 českých slov je kolem 100 tokenů; zbytek je rezerva
-        // pro případ, že by model chvíli přemýšlel
-        max_completion_tokens: 2000
-      }),
-      signal: controller.signal
+        max_completion_tokens: MAX_COMPLETION_TOKENS
+      })
     });
   } catch (err) {
-    if (err.name === 'AbortError') {
-      throw new Error('AI neodpověděla do ' + (REQUEST_TIMEOUT_MS / 1000) + ' sekund. Zkus to znovu.');
-    }
-    throw new Error(await explainFetchFailure(provider, apiKey));
-  } finally {
-    clearTimeout(timer);
+    if (err.network) throw new Error(await explainFetchFailure(provider, apiKey));
+    throw err;
   }
 
   if (!response.ok) {
@@ -803,13 +813,72 @@ async function fetchPredictions(clozeSentence) {
   }
 
   const data = await response.json();
-  const text = data.choices?.[0]?.message?.content || '';
-  const finishReason = data.choices?.[0]?.finish_reason || '';
+  return {
+    text: data.choices?.[0]?.message?.content || '',
+    finishReason: data.choices?.[0]?.finish_reason || '',
+    model: data.model,
+    usage: data.usage,
+    via: provider.name
+  };
+}
+
+// Bez klíče: dotaz jde přes naši serverovou funkci se sdíleným klíčem.
+// Posílá se jen věta s mezerou, prompt i model drží server.
+async function askShared(clozeSentence) {
+  let response;
+  try {
+    response = await fetchWithTimeout(SHARED_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sentence: clozeSentence })
+    });
+  } catch (err) {
+    if (err.network) throw new Error('Nepodařilo se spojit se serverem SLOVA. Jsi online?');
+    throw err;
+  }
+
+  let data = {};
+  try {
+    data = await response.json();
+  } catch (e) {}
+
+  // Kredit došel, nebo na serveru chybí klíč: bez vlastního klíče to dál nepůjde
+  if (response.status === 402 || data.error === 'no-key') {
+    sharedAvailable = false;
+    const err = new Error(response.status === 402
+      ? 'Sdílený kredit na hádání došel. Můžeš zadat vlastní API klíč, nebo přispět na další hádání pro všechny.'
+      : 'Hádání bez klíče teď nefunguje. Zadej prosím vlastní API klíč.');
+    err.needsKey = true;
+    err.withDonate = response.status === 402;
+    throw err;
+  }
+  if (response.status === 429) {
+    throw new Error('Z tvé sítě přišlo moc dotazů najednou. Počkej minutu a zkus to znovu.');
+  }
+  if (!response.ok) {
+    throw new Error('Hádání bez klíče se nepovedlo (chyba ' + response.status + '). Zkus to znovu, nebo zadej vlastní API klíč (vpravo nahoře).');
+  }
+
+  return {
+    text: data.content || '',
+    finishReason: data.finish_reason || '',
+    model: data.model,
+    usage: data.usage,
+    via: 'sdílený klíč'
+  };
+}
+
+async function fetchPredictions(clozeSentence) {
+  const apiKey = getApiKey();
+  const answer = apiKey
+    ? await askWithOwnKey(clozeSentence, apiKey)
+    : await askShared(clozeSentence);
+  const { text, finishReason } = answer;
 
   // Debug do konzole – uvidíme přesně, co model vrátil
-  console.log('[SLOVO] model:', data.model, '· přes', provider.name);
+  console.log('[SLOVO] model:', answer.model, '· přes', answer.via);
   console.log('[SLOVO] finish_reason:', finishReason);
-  console.log('[SLOVO] usage:', data.usage);
+  console.log('[SLOVO] usage:', answer.usage);
   console.log('[SLOVO] raw content:', JSON.stringify(text));
 
   // Parsuj řádek po řádku, deduplikuj bez ohledu na velikost písmen
@@ -945,7 +1014,10 @@ function escapeHtml(s) {
 // INIT
 // =============================================
 window.addEventListener('DOMContentLoaded', () => {
-  if (getApiKey()) showApp();
+  document.querySelectorAll('[data-donate]').forEach(a => { a.href = DONATE_URL; });
+
+  // S vlastním klíčem nebo na webu se sdíleným klíčem jde hned hádat
+  if (getApiKey() || sharedAvailable) showApp();
 
   document.getElementById('api-key-input').addEventListener('keydown', e => {
     if (e.key === 'Enter') saveApiKey();

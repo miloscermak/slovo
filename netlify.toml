@@ -1,7 +1,13 @@
 [build]
   publish = "."
 
-# Web má jediný soubor (index.html), takže hlavičky platí pro všechno.
+# Serverová funkce pro hádání se sdíleným klíčem (adresa /api/hadej).
+# esbuild do ní přibalí společný prompt ze slovo-ai.js.
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Hlavičky platí pro všechno: stránku, slovo-ai.js i odpovědi funkce.
 # Cache-Control je tu a ne v pravidle „/*.html“: to by nezasáhlo adresu „/“,
 # na kterou chodí účastníci workshopu. Bez cache dostanou vždy nejnovější verzi.
 [[headers]]
