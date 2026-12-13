@@ -21,7 +21,7 @@ Demonstrovat, **že AI v jádru dělá jedinou věc: hádá další slovo na zá
 - Klíč od OpenRouteru je na Netlify v proměnné prostředí **`OPENROUTER_API_KEY`** (prosinec 2026, limit útraty asi 5 $ nastavený přímo u klíče na OpenRouteru). Do prohlížeče se nedostane.
 - **Ochrana kreditu:** pevný limit u klíče (po vyčerpání OpenRouter vrací 402/403, funkce z toho udělá 402 a appka nabídne vlastní klíč nebo příspěvek), limit 20 dotazů za minutu z jedné IP (`config.rateLimit` ve funkci, Netlify ho umí na všech tarifech) a kontrola vstupu (jedna mezera `___`, nejvýš 620 znaků).
 - Funkce posílá OpenRouteru hlavičky `HTTP-Referer` a `X-Title: SLOVO`, takže v přehledu útraty je SLOVO pod svým jménem.
-- **Příspěvek:** pod žebříčkem (jen při hádání bez vlastního klíče) je prosba o příspěvek a odkaz na Stripe Payment Link (`DONATE_URL` ve stránce). Peníze jdou na Stripe účet, kredit na OpenRouteru se nedobíjí sám.
+- **Příspěvek:** pod žebříčkem (jen při hádání bez vlastního klíče) je prosba o příspěvek a odkaz na Stripe Payment Link (`DONATE_URL` ve stránce). Stejný odkaz „Přispět na provoz“ je natrvalo v patičce, takže ho vidí každý, i s vlastním klíčem. Peníze jdou na Stripe účet, kredit na OpenRouteru se nedobíjí sám.
 
 ## Použitý model
 
